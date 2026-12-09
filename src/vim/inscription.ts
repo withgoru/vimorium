@@ -1,6 +1,7 @@
 import { moveCursor, type Cursor, type Motion } from './wordMotion.ts';
 
 import { comparePosition, putAfter, readCharacters, type Register } from './register.ts';
+import { findNext } from './search.ts';
 import { cutTarget, type PendingOperator } from './operator.ts';
 
 interface Snapshot {
@@ -8,22 +9,57 @@ interface Snapshot {
   cursor: Cursor;
 }
 
+export interface Change {
+  command: string;
+  typed?: readonly string[];
+}
+
 export interface Inscription extends Snapshot {
-  mode: 'NORMAL' | 'INSERT' | 'VISUAL';
+  mode: 'NORMAL' | 'INSERT' | 'VISUAL' | 'SEARCH';
+  query: string;
+  lastSearch: string;
+  message: string;
+  lastChange: Change | null;
   anchor: Cursor | null;
   register: Register | null;
   pending: PendingOperator | null;
   history: readonly Snapshot[];
-  insertion: Snapshot | null;
+  insertion: (Snapshot & Change) | null;
 }
 
 export function openInscription(lines: readonly string[], column = 1): Inscription {
-  return { lines, cursor: { row: 1, column }, mode: 'NORMAL', anchor: null, register: null, pending: null, history: [], insertion: null };
+  return { lines, cursor: { row: 1, column }, mode: 'NORMAL', query: '', lastSearch: '', message: '', lastChange: null, anchor: null, register: null, pending: null, history: [], insertion: null };
 }
 
 const motions = new Set<Motion>(['h', 'j', 'k', 'l', 'w', 'b', 'e', '0', '$']);
 
 export function editInscription(state: Inscription, key: string): Inscription {
+  if (state.mode === 'NORMAL' && !state.pending && key === '.') {
+    const change = state.lastChange;
+    if (!change) return state;
+    let next = state;
+    for (const commandKey of change.command) next = editInscription(next, commandKey);
+    if (next.mode === 'INSERT') {
+      for (const typedKey of change.typed ?? []) next = editInscription(next, typedKey);
+      next = editInscription(next, 'Escape');
+    }
+    return next;
+  }
+
+  const next = applyKey(state.message ? { ...state, message: '' } : state, key);
+  if (state.mode === 'INSERT' && next.mode === 'INSERT' && next.lines !== state.lines && next.insertion) {
+    return { ...next, insertion: { ...next.insertion, typed: [...(next.insertion.typed ?? []), key] } };
+  }
+  return next;
+}
+
+function search(state: Inscription, term: string): Inscription {
+  const match = findNext(state.lines, state.cursor, term);
+  return { ...state, mode: 'NORMAL', query: '', lastSearch: term, cursor: match ?? state.cursor,
+    message: match ? '' : term ? `문양에서 ${term}을 찾을 수 없어.` : '먼저 /로 찾을 글자를 입력해.' };
+}
+
+function applyKey(state: Inscription, key: string): Inscription {
   const { lines, cursor, history } = state;
   const { row, column } = cursor;
   const index = row - 1;
@@ -31,6 +67,13 @@ export function editInscription(state: Inscription, key: string): Inscription {
   const line = lines[index];
   const before = { lines, cursor };
   const replace = (...replacement: string[]) => [...lines.slice(0, index), ...replacement, ...lines.slice(index + 1)];
+
+  if (state.mode === 'SEARCH') {
+    if (key === 'Escape' || (key === 'Backspace' && !state.query)) return { ...state, mode: 'NORMAL', query: '' };
+    if (key === 'Backspace') return { ...state, query: state.query.slice(0, -1) };
+    if (key === 'Enter') return search(state, state.query || state.lastSearch);
+    return key.length === 1 ? { ...state, query: state.query + key } : state;
+  }
 
   if (state.mode === 'VISUAL' && state.anchor) {
     if (key === 'Escape' || key === 'v') return { ...state, mode: 'NORMAL', anchor: null };
@@ -49,26 +92,28 @@ export function editInscription(state: Inscription, key: string): Inscription {
       const cut = cutTarget(lines, cursor, pending, key);
       if (!cut) return normal;
       if (pending.startsWith('y')) return { ...normal, register: cut.register };
-      if (pending.startsWith('c')) return { ...normal, ...cut, mode: 'INSERT', insertion: before };
+      if (pending.startsWith('c')) return { ...normal, ...cut, mode: 'INSERT', insertion: { ...before, command: pending + key } };
       if (cut.lines.length === lines.length && cut.lines.every((line, i) => line === lines[i])) return normal;
       const end = Math.max(1, cut.lines[cut.cursor.row - 1].length);
-      return { ...normal, register: cut.register, lines: cut.lines, cursor: { row: cut.cursor.row, column: Math.min(cut.cursor.column, end) },
+      return { ...normal, lastChange: { command: pending + key }, register: cut.register, lines: cut.lines, cursor: { row: cut.cursor.row, column: Math.min(cut.cursor.column, end) },
         history: [...history, before] };
     }
+    if (key === '/') return { ...state, mode: 'SEARCH', query: '' };
+    if (key === 'n') return search(state, state.lastSearch);
     if (key === 'v') return { ...state, mode: 'VISUAL', anchor: cursor };
     if (key === 'p' && state.register && (state.register.text || state.register.kind === 'line')) {
-      return { ...state, ...putAfter(lines, cursor, state.register), history: [...history, before] };
+      return { ...state, ...putAfter(lines, cursor, state.register), lastChange: { command: key }, history: [...history, before] };
     }
     if (key === 'd' || key === 'c' || key === 'y') return { ...state, pending: key };
     if (motions.has(key as Motion)) return { ...state, cursor: moveCursor(lines, cursor, key as Motion) };
     if (key === 'x' && line.length) {
-      return { ...state, register: { kind: 'character', text: line[offset] }, lines: replace(line.slice(0, offset) + line.slice(column)),
+      return { ...state, lastChange: { command: key }, register: { kind: 'character', text: line[offset] }, lines: replace(line.slice(0, offset) + line.slice(column)),
         cursor: { row, column: Math.max(1, Math.min(column, line.length - 1)) }, history: [...history, before] };
     }
     if (key === 'u' && history.length) return { ...state, ...history[history.length - 1], history: history.slice(0, -1) };
     if (key === 'o') return { ...state, lines: replace(line, ''), cursor: { row: row + 1, column: 1 },
-      mode: 'INSERT', insertion: before };
-    if (key === 'a' || key === 'i') return { ...state, mode: 'INSERT', insertion: before,
+      mode: 'INSERT', insertion: { ...before, command: key } };
+    if (key === 'a' || key === 'i') return { ...state, mode: 'INSERT', insertion: { ...before, command: key },
       cursor: { row, column: key === 'a' && line.length ? column + 1 : column } };
     return state;
   }
@@ -77,7 +122,8 @@ export function editInscription(state: Inscription, key: string): Inscription {
     const start = state.insertion!;
     const changed = lines.length !== start.lines.length || lines.some((value, i) => value !== start.lines[i]);
     return { ...state, mode: 'NORMAL', insertion: null, cursor: { row, column: Math.max(1, column - 1) },
-      history: changed ? [...history, start] : history };
+      lastChange: changed ? { command: start.command, typed: start.typed ?? [] } : state.lastChange,
+      history: changed ? [...history, { lines: start.lines, cursor: start.cursor }] : history };
   }
   if (key === 'Enter') return { ...state, lines: replace(line.slice(0, offset), line.slice(offset)),
     cursor: { row: row + 1, column: 1 } };

@@ -43,10 +43,19 @@ export const copyEncounters: Repair[] = [
     goal: ['SUN', 'SHIELD', 'SUN'], guide: ['y', 'y', 'j', 'p'] },
 ];
 
+export const searchEncounters: Repair[] = [
+  { prompt: '두 갑옷의 x를 같은 베기로 없애라', start: openInscription(['xred xblue']),
+    goal: ['red blue'], guide: ['x', 'w', '.'] },
+  { prompt: '두 줄에 새겨진 rust를 찾아 iron으로 바꿔라', start: openInscription(['seal rust fang', 'old rust gate']),
+    goal: ['seal iron fang', 'old iron gate'],
+    guide: ['/', 'r', 'u', 's', 't', 'Enter', 'c', 'i', 'w', 'i', 'r', 'o', 'n', 'Escape', 'n', '.'] },
+];
+
 export const editingChapters = {
   2: { encounters: repairs, title: '문양을 고치는 법', arena: '문양 복원 전투', complete: '모든 문양을 복원했다!' },
   3: { encounters: rangeEncounters, title: '범위를 베는 법', arena: '범위 수련 전투', complete: '범위 수련을 마쳤다!' },
   4: { encounters: copyEncounters, title: '기술을 빼앗는 법', arena: '문양 복제 전투', complete: '방패 문양을 복제했다!' },
+  5: { encounters: searchEncounters, title: '같은 약점을 꿰뚫는 법', arena: '저주 추적 전투', complete: '두 저주를 풀었다!' },
 } as const;
 
 export function restored(repair: Repair, state: Inscription): boolean {

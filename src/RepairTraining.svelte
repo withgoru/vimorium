@@ -37,6 +37,10 @@
     for (let i = 0; i < repair.guide.length; i++) {
       if (example.anchor?.row === buffer.anchor?.row && example.anchor?.column === buffer.anchor?.column &&
           (chapter !== 4 || (example.register?.kind === buffer.register?.kind && example.register?.text === buffer.register?.text)) &&
+          example.query === buffer.query &&
+          (!example.lastSearch || example.lastSearch === buffer.lastSearch) &&
+          (chapter !== 5 || !example.lastChange || (example.lastChange.command === buffer.lastChange?.command &&
+            example.lastChange.typed?.join('\n') === buffer.lastChange?.typed?.join('\n'))) &&
           example.pending === buffer.pending && example.mode === buffer.mode && example.cursor.row === buffer.cursor.row &&
           example.cursor.column === buffer.cursor.column && example.lines.length === buffer.lines.length &&
           example.lines.every((line, row) => line === buffer.lines[row])) return i;
@@ -141,7 +145,11 @@
           >{letter}</span>{/each}{#if r + 1 === buffer.cursor.row && buffer.cursor.column > line.length}<span class="cursor" class:selected={selected(r + 1, buffer.cursor.column)} class:insert={buffer.mode === 'INSERT'}> </span>{/if}</div>
         {/each}
       </div>
+      {#if buffer.mode === 'SEARCH'}
+        <div class="modeline search" role="group" aria-label="검색 입력"><span>/{buffer.query}<b aria-hidden="true">▏</b></span></div>
+      {:else}
       <div class="modeline"><span>{buffer.mode}{buffer.pending ? ' · ' + buffer.pending + ' …' : ''}</span><span>{buffer.cursor.row},{buffer.cursor.column}</span></div>
+      {/if}
     </div>
     {#if solved}<b class="crit">CRIT!</b>{/if}
   </div>
@@ -155,6 +163,10 @@
     {/if}
     <p aria-live="polite">
       {#if solved}{index === encounters.length - 1 ? `제${chapter}장 완료 · ${editingChapters[chapter].complete}` : '결정타! 문양이 복원됐다.'}
+      {:else if buffer.message}{buffer.message}
+      {:else if buffer.mode === 'SEARCH'}찾을 글자를 입력하고 Enter로 검 끝을 옮겨라.
+      {:else if chapter === 5 && repair.guide[guideStep] === 'n'}n으로 다음 줄의 같은 저주를 찾아라.
+      {:else if chapter === 5 && repair.guide[guideStep] === '.'}점(.)으로 방금 한 변경을 이 위치에 반복해라.
       {:else if sweep === 'warning'}갑옷이 머리 높이로 휘두른다! ↓로 숙여라.
       {:else if sweep === 'hit'}피격! 검은 그대로다. 다음 휘두르기를 피해라.
       {:else if buffer.pending === 'y'}y를 한 번 더 누르면 현재 줄이 복사칸에 담긴다.
@@ -202,6 +214,7 @@
   .viewport { overflow: auto; max-height: 3.7em; }
   .line { width: max-content; min-height: 1.2em; padding: 0 6px; white-space: pre; }
   .modeline { padding: 2px 6px; background: #36433d; font-size: 12px; }
+  .search { background: #182524; color: #ffce80; overflow-wrap: anywhere; }
   .cursor { color: #080c0b; background: #ecedda; }
   .cursor.insert { color: inherit; background: transparent; box-shadow: inset 2px 0 #ffce80; }
   @media (prefers-reduced-motion: no-preference) {

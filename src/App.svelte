@@ -21,6 +21,11 @@
   onMount(() => { startedAt = performance.now(); });
 
   let chapter = $state<'motions' | 'modes' | keyof typeof editingChapters>('motions');
+  const nextChapter = { 2: 3, 3: 4, 4: 5, 5: undefined } as const;
+  let onward = $derived.by(() => {
+    const next = typeof chapter === 'number' ? nextChapter[chapter] : undefined;
+    return next && (() => chapter = next);
+  });
   let encounterIndex = $state(0);
   let encounter = $derived(encounters[encounterIndex]);
   let canvas = $state<HTMLCanvasElement>();
@@ -135,7 +140,7 @@
   </header>
   {#if typeof chapter === 'number'}
     {#key chapter}
-      <RepairTraining {chapter} onward={chapter === 2 ? () => chapter = 3 : chapter === 3 ? () => chapter = 4 : undefined} />
+      <RepairTraining {chapter} {onward} />
     {/key}
   {:else if chapter === 'modes'}
     <ModeTraining onward={() => chapter = 2} />
