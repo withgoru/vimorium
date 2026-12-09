@@ -22,3 +22,11 @@ npm run preview
 ```
 
 정적 배포 대상은 `dist/`다. 첫 전투의 목표와 개발 순서는 [기획서](GAME_DESIGN.md)와 [이슈 백로그](BACKLOG.md)에 정리했다.
+
+## GitHub Pages 배포
+
+1. 저장소의 **Settings → Pages → Build and deployment → Source**에서 **GitHub Actions**를 선택한다.
+2. **Actions → Deploy Vimorium to GitHub Pages → Run workflow**에서 `main`을 선택해 실행한다.
+3. 배포가 성공하면 실행 결과의 `github-pages` 주소에서 캠페인을 연다. 같은 주소 끝에 `?playtest`를 붙이면 첫 전투 관찰 모드로 시작한다. 기본 프로젝트 주소를 사용할 때 경로는 각각 `/vimorium/`과 `/vimorium/?playtest`다.
+
+워크플로는 테스트와 타입 검사를 거친 뒤 `npm run build -- --base=./`로 상대 경로를 사용하는 정적 파일을 생성한다. [GitHub Pages 워크플로 안내](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
