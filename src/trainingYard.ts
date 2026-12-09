@@ -1,4 +1,4 @@
-import { encounters, type CombatPhase } from './wordArmor';
+import { encounters, type CombatPhase, type SweepState } from './wordArmor';
 
 // Each digit paints a two-pixel tile. Dots leave the scenery visible.
 const swordsman = [
@@ -25,7 +25,7 @@ function paintSprite(ctx: CanvasRenderingContext2D, pixels: string[], palette: s
 
 export function drawTrainingYard(
   canvas: HTMLCanvasElement, encounterIndex: number, openedLocks: number,
-  phase: CombatPhase, progress: number,
+  phase: CombatPhase, progress: number, sweep: SweepState,
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -85,6 +85,13 @@ export function drawTrainingYard(
   ctx.save();
   ctx.translate(Math.round(146 * lunge), -stride);
   block(55, 113, 28, 2, '#4a5549');
+  if (sweep === 'dodged') {
+    // Compress the pose around the feet to keep them on the ground.
+    ctx.translate(0, 114);
+    ctx.scale(1, 0.5);
+    ctx.translate(0, -114);
+  }
+  if (sweep === 'hit') ctx.translate(-4, 0);
   paintSprite(ctx, swordsman, ['#202e2e', '#708b85', '#d2b688', '#fff0c6', '#859760'], 55, 90);
   for (let i = 0; i < 12; i++) {
     block(71 + i * 2, 107 - i, 3, 1, '#ece9c8');
@@ -107,11 +114,24 @@ export function drawTrainingYard(
       block(x + 4, 110, 4, 2, '#b78856');
       return;
     }
-    paintSprite(ctx, dummy, wood, x, 86);
+    const attacking = index === encounterIndex && sweep !== 'idle';
+    const windup = attacking && sweep === 'warning';
+    paintSprite(ctx, dummy, wood, x, windup ? 88 : 86);
+    if (attacking) {
+      if (windup) {
+        // Raised staff and dashed guide show the path before the blow.
+        for (let i = 0; i < 7; i++) block(x - 9 + i * 2, 88 + i, 4, 2, '#ffc078');
+        for (let mark = 56; mark < x; mark += 10) block(mark, 96, 5, 1, '#ffbb76');
+      } else {
+        block(56, 95, x - 52, 2, '#ffcf87');
+        block(x - 18, 94, 23, 3, '#be8950');
+      }
+    }
     const firstLock = index === encounterIndex ? openedLocks : 0;
     for (let lock = firstLock; lock < dummyEncounter.steps.length; lock++) {
-      block(x + 7 + lock * 4, 100, 3, 4, '#51392a');
-      block(x + 7 + lock * 4, 100, 2, 2, '#ffce80');
+      const lockY = windup ? 102 : 100;
+      block(x + 7 + lock * 4, lockY, 3, 4, '#51392a');
+      block(x + 7 + lock * 4, lockY, 2, 2, '#ffce80');
     }
   });
 }

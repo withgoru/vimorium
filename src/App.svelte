@@ -2,7 +2,7 @@
   import { drawTrainingYard } from './trainingYard';
   import { moveWord } from './vim/wordMotion';
 
-  import { encounters, type CombatPhase } from './wordArmor';
+  import { encounters, type CombatPhase, type SweepState } from './wordArmor';
   import { prefersReducedMotion } from 'svelte/motion';
 
   let encounterIndex = $state(0);
@@ -12,10 +12,30 @@
   let completed = $state(0);
   let mistakes = $state(0);
   let phase = $state<CombatPhase>('aim');
+  let sweep = $state<SweepState>('idle');
+  let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
   let progress = $state(0);
   let next = $derived(phase === 'aim' ? encounter.steps.at(completed) : undefined);
 
-  $effect(() => drawTrainingYard(canvas, encounterIndex, completed, phase, progress));
+  $effect(() => drawTrainingYard(canvas, encounterIndex, completed, phase, progress, sweep));
+
+  // The first dummy teaches a head-height sweep. A hit retries the dodge
+  // where it happened, so the player can still see the pending Vim motion.
+  $effect(() => {
+    const state = sweep;
+    if (state === 'idle') return;
+    const delay = { warning: 2000, dodged: 550, hit: 650 }[state];
+    const timer = window.setTimeout(() => {
+      if (state === 'warning') sweep = 'hit';
+      if (state === 'hit') sweep = 'warning';
+      if (state === 'dodged') sweep = 'idle';
+    }, delay);
+    return () => clearTimeout(timer);
+  });
+
+  function dodge() {
+    if (sweep === 'warning') sweep = 'dodged';
+  }
 
   $effect(() => {
     const activePhase = phase;
@@ -45,7 +65,7 @@
   });
 
   function enterKey(key: string) {
-    if (!next) return;
+    if (!next || waitingForDodge) return;
     if (key !== next.key) {
       mistakes++;
       return;
@@ -55,11 +75,21 @@
     column = landing;
     completed++;
     mistakes = 0;
-    if (completed === encounter.steps.length) phase = 'strike';
+    if (encounterIndex === 0 && completed === 1) sweep = 'warning';
+    if (completed === encounter.steps.length) {
+      sweep = 'idle';
+      phase = 'strike';
+    }
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.repeat) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (next && event.key.startsWith('Arrow')) {
+      event.preventDefault();
+      if (event.key === 'ArrowDown' && !event.repeat) dodge();
+      return;
+    }
+    if (event.repeat) return;
     // Leave navigation and native button activation (Enter/Space) to the browser.
     if (!next || event.key.length !== 1 || event.key === ' ') return;
     event.preventDefault();
@@ -93,7 +123,12 @@
     </div>
     <footer>
       <p aria-live="polite">
-        {#if next}
+        {#if sweep === 'warning'}
+          인형이 머리 높이로 휘두른다! ↓로 숙여
+        {:else if sweep === 'hit'}
+          피격! 같은 위치에서 다시 피할 수 있어.
+        {:else if next}
+          {#if sweep === 'dodged'}회피 성공 · {/if}
           {#if mistakes}다시 시도 · {/if}{next.hint} <strong>{encounter.inscription[next.column - 1]}</strong>를 겨눠
         {:else if phase === 'strike'}
           결정타! 갑옷이 갈라졌다.
@@ -107,11 +142,14 @@
         {#each encounter.steps as step, index}
           <button type="button" class:current={index === completed} class:done={index < completed}
             aria-current={index === completed ? 'step' : undefined}
-            disabled={!next} onclick={() => enterKey(step.key)}>
+            disabled={!next || waitingForDodge} onclick={() => enterKey(step.key)}>
             {#key index === completed ? mistakes : 0}<span class:shake={index === completed && mistakes > 0}>{step.key}</span>{/key}
           </button>
         {/each}
       </div>
+      {#if sweep === 'warning'}
+        <button class="dodge" type="button" aria-label="아래로 회피" onclick={dodge}>↓ 회피</button>
+      {/if}
     </footer>
   </section>
 </main>
@@ -150,6 +188,7 @@
   .empty { padding: 0 8px; color: #899bb8; }
   .modeline { background: #36433d; padding: 2px 6px; font-size: 12px; }
   footer { padding: 14px 12px 20px; text-align: center; border-top: 2px solid #506458; }
+  .dodge { margin: 10px auto 0; background: #ffce80; color: #202e2e; }
   p { margin: 0 0 12px; font-size: 15px; }
   .keys { display: flex; gap: 8px; justify-content: center; }
   button { display: grid; place-items: center; min-width: 44px; height: 44px; border: 2px solid #80917b; border-bottom-width: 5px; background: #34473e; color: inherit; font: 20px 'D2Coding', monospace; cursor: pointer; }

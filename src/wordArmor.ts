@@ -16,3 +16,4 @@ export const encounters = [
 }));
 
 export type CombatPhase = 'aim' | 'strike' | 'advance' | 'complete';
+export type SweepState = 'idle' | 'warning' | 'dodged' | 'hit';
