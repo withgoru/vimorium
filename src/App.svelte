@@ -10,6 +10,9 @@
   import { onMount } from 'svelte';
 
   const playtest = new URLSearchParams(window.location.search).has('playtest');
+  const arrowSymbols = new Map([
+    ['ArrowLeft', '←'], ['ArrowRight', '→'], ['ArrowUp', '↑'], ['ArrowDown', '↓'],
+  ]);
   let firstInput = $state('');
   let firstLockSeconds = $state<number>();
   let missedSweeps = $state(0);
@@ -93,9 +96,13 @@
     return () => cancelAnimationFrame(frame);
   });
 
+  function recordFirstInput(source: string) {
+    if (playtest && !firstInput) firstInput = source;
+  }
+
   function enterKey(key: string, source: '키보드' | '키캡') {
     if (!next || waitingForDodge) return;
-    if (playtest && !firstInput) firstInput = source;
+    recordFirstInput(source);
     if (key !== next.key) {
       mistakes++;
       return;
@@ -118,9 +125,12 @@
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-    if (next && event.key.startsWith('Arrow')) {
+    const arrow = arrowSymbols.get(event.key);
+    if (next && arrow) {
       event.preventDefault();
-      if (event.key === 'ArrowDown' && !event.repeat) dodge('방향키');
+      if (event.repeat) return;
+      recordFirstInput(`방향키 ${arrow}`);
+      if (event.key === 'ArrowDown') dodge('방향키');
       return;
     }
     if (event.repeat) return;
