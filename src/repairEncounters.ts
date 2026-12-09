@@ -36,6 +36,19 @@ export const rangeEncounters: Repair[] = [
     goal: ['iron', 'fang'], guide: ['j', 'd', 'd'] },
 ];
 
+export const copyEncounters: Repair[] = [
+  { prompt: 'sun을 복사해 아래 룬의 콜론 뒤에 붙여라', start: openInscription(['sun ray', 'rune:']),
+    goal: ['sun ray', 'rune:sun'], guide: ['v', 'e', 'y', 'j', '$', 'p'] },
+  { prompt: 'SUN 한 줄을 복사해 방패 아래에 붙여라', start: openInscription(['SUN', 'SHIELD']),
+    goal: ['SUN', 'SHIELD', 'SUN'], guide: ['y', 'y', 'j', 'p'] },
+];
+
+export const editingChapters = {
+  2: { encounters: repairs, title: '문양을 고치는 법', arena: '문양 복원 전투', complete: '모든 문양을 복원했다!' },
+  3: { encounters: rangeEncounters, title: '범위를 베는 법', arena: '범위 수련 전투', complete: '범위 수련을 마쳤다!' },
+  4: { encounters: copyEncounters, title: '기술을 빼앗는 법', arena: '문양 복제 전투', complete: '방패 문양을 복제했다!' },
+} as const;
+
 export function restored(repair: Repair, state: Inscription): boolean {
   return state.mode === 'NORMAL' && !state.pending && repair.goal.length === state.lines.length &&
     repair.goal.every((line, index) => line === state.lines[index]);

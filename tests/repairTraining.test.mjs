@@ -31,7 +31,7 @@ test('undo restores each change and cursor, grouping an entire insert session', 
   assert.deepEqual(state.lines, ['sal']);
   assert.deepEqual(state.cursor, { row: 1, column: 2 });
   state = play(state, ['a', 'Escape', 'u']);
-  assert.deepEqual(state, initial);
+  assert.deepEqual(state, { ...initial, register: { kind: 'character', text: 'e' } });
 });
 
 test('removing the last character leaves a valid cursor for the next repair', () => {
@@ -39,5 +39,5 @@ test('removing the last character leaves a valid cursor for the next repair', ()
   const empty = play(initial, 'xx');
   assert.deepEqual(empty.lines, ['']);
   assert.deepEqual(empty.cursor, initial.cursor);
-  assert.deepEqual(play(empty, ['a', 'x', 'Escape', 'u', 'u']), initial);
+  assert.deepEqual(play(empty, ['a', 'x', 'Escape', 'u', 'u']), { ...initial, register: { kind: 'character', text: 'x' } });
 });

@@ -1,13 +1,14 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { repairs, rangeEncounters, restored } from './repairEncounters';
+  import { editingChapters, restored } from './repairEncounters';
+  import { comparePosition } from './vim/register';
   import { editInscription } from './vim/inscription';
   import { drawTrainingYard } from './trainingYard';
   import type { SweepState } from './wordArmor';
 
-  let { chapter, onward }: { chapter: 2 | 3; onward?: () => void } = $props();
-  let encounters = $derived(chapter === 3 ? rangeEncounters : repairs);
+  let { chapter, onward }: { chapter: keyof typeof editingChapters; onward?: () => void } = $props();
+  let encounters = $derived(editingChapters[chapter].encounters);
   let sweep = $state<SweepState>('idle');
   let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
   let index = $state(0);
@@ -19,11 +20,24 @@
   let viewport = $state<HTMLDivElement>();
   let locks = $derived(encounters.map(() => 1));
 
+  let selection = $derived.by(() => {
+    if (!buffer.anchor) return null;
+    const { anchor, cursor } = buffer;
+    return comparePosition(anchor, cursor) <= 0 ? [anchor, cursor] : [cursor, anchor];
+  });
+
+  function selected(row: number, column: number) {
+    const cell = { row, column };
+    return selection && comparePosition(selection[0], cell) <= 0 && comparePosition(cell, selection[1]) <= 0;
+  }
+
   // Match the visible buffer to the demonstration so hints recover after undo.
   let guideStep = $derived.by(() => {
     let example = repair.start;
     for (let i = 0; i < repair.guide.length; i++) {
-      if (example.pending === buffer.pending && example.mode === buffer.mode && example.cursor.row === buffer.cursor.row &&
+      if (example.anchor?.row === buffer.anchor?.row && example.anchor?.column === buffer.anchor?.column &&
+          (chapter !== 4 || (example.register?.kind === buffer.register?.kind && example.register?.text === buffer.register?.text)) &&
+          example.pending === buffer.pending && example.mode === buffer.mode && example.cursor.row === buffer.cursor.row &&
           example.cursor.column === buffer.cursor.column && example.lines.length === buffer.lines.length &&
           example.lines.every((line, row) => line === buffer.lines[row])) return i;
       example = editInscription(example, repair.guide[i]);
@@ -96,7 +110,7 @@
   function keydown(event: KeyboardEvent) {
     if (solved || event.isComposing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key;
-    if (chapter === 3 && key.startsWith('Arrow')) {
+    if (chapter >= 3 && key.startsWith('Arrow')) {
       event.preventDefault();
       if (!event.repeat && key === 'ArrowDown') dodge();
       return;
@@ -111,7 +125,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<section aria-label={chapter === 3 ? "범위 수련 전투" : "문양 복원 전투"}>
+<section aria-label={editingChapters[chapter].arena}>
   <header><h2>{repair.prompt}</h2><span>{index + 1} / {encounters.length}</span></header>
   <div class="yard">
     <canvas bind:this={canvas} width="320" height="144" aria-label="문양을 두른 목각 인형과 검사"></canvas>
@@ -122,8 +136,9 @@
             class:cursor={r + 1 === buffer.cursor.row && c + 1 === buffer.cursor.column}
             class:insert={buffer.mode === 'INSERT'}
             class:space={chapter === 3 && letter === ' '}
+            class:selected={selected(r + 1, c + 1)}
             class:crack={r === 0 && letter === 'x' && c + 1 === repair.crack}
-          >{letter}</span>{/each}{#if r + 1 === buffer.cursor.row && buffer.cursor.column > line.length}<span class="cursor" class:insert={buffer.mode === 'INSERT'}> </span>{/if}</div>
+          >{letter}</span>{/each}{#if r + 1 === buffer.cursor.row && buffer.cursor.column > line.length}<span class="cursor" class:selected={selected(r + 1, buffer.cursor.column)} class:insert={buffer.mode === 'INSERT'}> </span>{/if}</div>
         {/each}
       </div>
       <div class="modeline"><span>{buffer.mode}{buffer.pending ? ' · ' + buffer.pending + ' …' : ''}</span><span>{buffer.cursor.row},{buffer.cursor.column}</span></div>
@@ -132,10 +147,18 @@
   </div>
   <footer>
     <div class="goal"><span>목표 문양</span><pre>{#each repair.goal.join('\n') as letter}<span class:space={chapter === 3 && letter === ' '}>{letter}</span>{/each}</pre>{#if chapter === 3 && repair.goal.some(line => line.includes(' '))}<small>· 공백</small>{/if}</div>
+    {#if chapter === 4}
+      <div class="register" role="group" aria-label="복사칸"><span>복사칸</span>
+        {#if buffer.register}<small>{buffer.register.kind === 'line' ? '줄' : '글자'}</small><pre>{buffer.register.text}</pre>
+        {:else}<small>비어 있음</small>{/if}
+      </div>
+    {/if}
     <p aria-live="polite">
-      {#if solved}{index === encounters.length - 1 ? (chapter === 3 ? '제3장 완료 · 범위 수련을 마쳤다!' : '제2장 완료 · 모든 문양을 복원했다!') : '결정타! 문양이 복원됐다.'}
+      {#if solved}{index === encounters.length - 1 ? `제${chapter}장 완료 · ${editingChapters[chapter].complete}` : '결정타! 문양이 복원됐다.'}
       {:else if sweep === 'warning'}갑옷이 머리 높이로 휘두른다! ↓로 숙여라.
       {:else if sweep === 'hit'}피격! 검은 그대로다. 다음 휘두르기를 피해라.
+      {:else if buffer.pending === 'y'}y를 한 번 더 누르면 현재 줄이 복사칸에 담긴다.
+      {:else if buffer.mode === 'VISUAL'}밑줄을 따라 복사할 글자를 고르고 y로 담아라.
       {:else if buffer.pending}{buffer.pending} 입력됨 · {buffer.pending.endsWith('i') ? '안쪽 대상을 골라라.' : '검이 닿을 범위를 골라라.'}
       {:else if buffer.mode === 'INSERT'}글자를 새기고 Esc로 검을 들어라.
       {:else if guideStep < 0}목표와 비교해 봐. 잘못 벤 글자는 u로 되돌릴 수 있어.
@@ -146,14 +169,14 @@
       {#if index < encounters.length - 1}
         <button onclick={() => open(index + 1)}>다음 문양</button>
       {:else}
-        {#if onward}<button onclick={onward}>제3장 시작</button>{/if}
+        {#if onward}<button onclick={onward}>제{chapter + 1}장 시작</button>{/if}
         <button onclick={() => open(0)}>제{chapter}장 다시 수련하기</button>
       {/if}
     {:else}
       {#if hintVisible}
         <div class="keys" role="group" aria-label="추천 키 순서">
           {#each repair.guide as key, i}
-            <button disabled={waitingForDodge} class:done={chapter === 3 && i < guideStep} aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
+            <button disabled={waitingForDodge} class:done={chapter >= 3 && i < guideStep} aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
               input(key);
               if (event.detail > 0) event.currentTarget.blur();
             }}>{key === 'Escape' ? 'Esc' : key}</button>
@@ -189,10 +212,14 @@
   .dodge { margin-top: 8px; color: #18251d; background: #ffce80; }
   .space { position: relative; }
   .space::after { content: '·' / ''; position: absolute; left: 0; opacity: .65; }
+  .selected { background: #415c4c; text-decoration: underline 2px #ffce80; }
+  .selected.cursor { color: #080c0b; background: #ecedda; }
+  .register { margin-top: 8px; min-width: 0; }
+  .register pre { max-width: 100%; overflow: auto; }
   .crack { border-bottom: 2px solid #ffce80; }
   .crit { position: absolute; left: 70%; bottom: 21%; color: #ffce80; text-shadow: 2px 2px #262919; }
   footer { padding: 12px 16px 18px; text-align: center; }
-  .goal, .keys { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .goal, .keys, .register { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
   pre { margin: 0; padding: 4px 8px; color: #c3db99; background: #121d1d; text-align: left; font: 16px 'D2Coding', monospace; }
   button { min-height: 44px; min-width: 44px; padding: 0 10px; border: 2px solid #82937b; border-bottom-width: 5px;
     background: #34473e; color: inherit; font: inherit; cursor: pointer; }
