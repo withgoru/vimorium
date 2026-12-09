@@ -1,5 +1,6 @@
 import { moveCursor, type Cursor, type Motion } from './wordMotion.ts';
 
+import { comparePosition, putAfter, readCharacters, type Register } from './register.ts';
 import { cutTarget, type PendingOperator } from './operator.ts';
 
 interface Snapshot {
@@ -8,14 +9,16 @@ interface Snapshot {
 }
 
 export interface Inscription extends Snapshot {
-  mode: 'NORMAL' | 'INSERT';
+  mode: 'NORMAL' | 'INSERT' | 'VISUAL';
+  anchor: Cursor | null;
+  register: Register | null;
   pending: PendingOperator | null;
   history: readonly Snapshot[];
   insertion: Snapshot | null;
 }
 
 export function openInscription(lines: readonly string[], column = 1): Inscription {
-  return { lines, cursor: { row: 1, column }, mode: 'NORMAL', pending: null, history: [], insertion: null };
+  return { lines, cursor: { row: 1, column }, mode: 'NORMAL', anchor: null, register: null, pending: null, history: [], insertion: null };
 }
 
 const motions = new Set<Motion>(['h', 'j', 'k', 'l', 'w', 'b', 'e', '0', '$']);
@@ -29,23 +32,37 @@ export function editInscription(state: Inscription, key: string): Inscription {
   const before = { lines, cursor };
   const replace = (...replacement: string[]) => [...lines.slice(0, index), ...replacement, ...lines.slice(index + 1)];
 
+  if (state.mode === 'VISUAL' && state.anchor) {
+    if (key === 'Escape' || key === 'v') return { ...state, mode: 'NORMAL', anchor: null };
+    if (motions.has(key as Motion)) return { ...state, cursor: moveCursor(lines, cursor, key as Motion) };
+    if (key !== 'y') return state;
+    const [start, end] = comparePosition(cursor, state.anchor) < 0 ? [cursor, state.anchor] : [state.anchor, cursor];
+    const register = readCharacters(lines, start.row, start.column - 1, end.row, end.column);
+    return { ...state, register, mode: 'NORMAL', anchor: null, cursor: start };
+  }
+
   if (state.mode === 'NORMAL') {
     if (state.pending) {
       const pending = state.pending;
-      if (key === 'i' && (pending === 'd' || pending === 'c')) return { ...state, pending: pending === 'd' ? 'di' : 'ci' };
+      if (key === 'i' && (pending === 'd' || pending === 'c' || pending === 'y')) return { ...state, pending: `${pending}i` };
       const normal = { ...state, pending: null };
       const cut = cutTarget(lines, cursor, pending, key);
       if (!cut) return normal;
+      if (pending.startsWith('y')) return { ...normal, register: cut.register };
       if (pending.startsWith('c')) return { ...normal, ...cut, mode: 'INSERT', insertion: before };
       if (cut.lines.length === lines.length && cut.lines.every((line, i) => line === lines[i])) return normal;
       const end = Math.max(1, cut.lines[cut.cursor.row - 1].length);
-      return { ...normal, lines: cut.lines, cursor: { row: cut.cursor.row, column: Math.min(cut.cursor.column, end) },
+      return { ...normal, register: cut.register, lines: cut.lines, cursor: { row: cut.cursor.row, column: Math.min(cut.cursor.column, end) },
         history: [...history, before] };
     }
-    if (key === 'd' || key === 'c') return { ...state, pending: key };
+    if (key === 'v') return { ...state, mode: 'VISUAL', anchor: cursor };
+    if (key === 'p' && state.register && (state.register.text || state.register.kind === 'line')) {
+      return { ...state, ...putAfter(lines, cursor, state.register), history: [...history, before] };
+    }
+    if (key === 'd' || key === 'c' || key === 'y') return { ...state, pending: key };
     if (motions.has(key as Motion)) return { ...state, cursor: moveCursor(lines, cursor, key as Motion) };
     if (key === 'x' && line.length) {
-      return { ...state, lines: replace(line.slice(0, offset) + line.slice(column)),
+      return { ...state, register: { kind: 'character', text: line[offset] }, lines: replace(line.slice(0, offset) + line.slice(column)),
         cursor: { row, column: Math.max(1, Math.min(column, line.length - 1)) }, history: [...history, before] };
     }
     if (key === 'u' && history.length) return { ...state, ...history[history.length - 1], history: history.slice(0, -1) };
