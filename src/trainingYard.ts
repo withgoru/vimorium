@@ -1,3 +1,5 @@
+import { encounters, type CombatPhase } from './wordArmor';
+
 // Each digit paints a two-pixel tile. Dots leave the scenery visible.
 const swordsman = [
   '...1111.....', '..122221....', '.12222221...', '..133441....',
@@ -21,7 +23,10 @@ function paintSprite(ctx: CanvasRenderingContext2D, pixels: string[], palette: s
   });
 }
 
-export function drawTrainingYard(canvas: HTMLCanvasElement, openedLocks: number) {
+export function drawTrainingYard(
+  canvas: HTMLCanvasElement, encounterIndex: number, openedLocks: number,
+  phase: CombatPhase, progress: number,
+) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const block = (x: number, y: number, width: number, height: number, color: string) => {
@@ -29,21 +34,26 @@ export function drawTrainingYard(canvas: HTMLCanvasElement, openedLocks: number)
     ctx.fillRect(x, y, width, height);
   };
 
+  const advancing = phase === 'advance' ? progress : 0;
+  const camera = Math.round((encounterIndex + advancing) * 256);
+
   // Stepped silhouettes keep the mountains crisp at the native resolution.
   block(0, 0, 320, 144, '#b3bb89');
   block(0, 38, 320, 33, '#c6c49a');
   block(65, 12, 14, 22, '#e4d8a6');
   block(61, 16, 22, 14, '#e4d8a6');
   for (let x = 0; x < 320; x += 4) {
-    const far = Math.floor(40 + 13 * Math.cos(x / 24) + 8 * Math.sin(x / 11));
-    const near = Math.floor(62 + 11 * Math.sin(x / 36) + 7 * Math.cos(x / 15));
+    const horizon = x + Math.floor(camera / 4);
+    const far = Math.floor(40 + 13 * Math.cos(horizon / 24) + 8 * Math.sin(horizon / 11));
+    const near = Math.floor(62 + 11 * Math.sin(horizon / 36) + 7 * Math.cos(horizon / 15));
     block(x, far, 4, 80 - far, '#889c80');
     block(x, near, 4, 97 - near, '#667e6f');
   }
 
   // Bamboo leaves cluster around the joints of each stalk.
-  for (const x of [3, 11, 22, 32, 116, 123, 137, 150, 164, 284, 297, 312]) {
-    const top = (x * 7) % 41;
+  for (const stalk of [3, 11, 22, 32, 116, 123, 137, 150, 164, 284, 297, 312]) {
+    const x = (stalk - Math.floor(camera / 2) + 320) % 320;
+    const top = (stalk * 7) % 41;
     block(x, top, 2, 110 - top, '#485f52');
     for (let y = top + 6; y < 100; y += 16) {
       block(x - 1, y, 4, 2, '#78896a');
@@ -54,18 +64,26 @@ export function drawTrainingYard(canvas: HTMLCanvasElement, openedLocks: number)
   }
 
   block(0, 96, 320, 4, '#495e4e');
-  for (let x = 5; x < 320; x += 30) block(x, 91, 4, 23, '#465a4d');
+  for (let x = 5 - camera % 30; x < 320; x += 30) block(x, 91, 4, 23, '#465a4d');
   block(0, 113, 320, 3, '#a1a282');
   block(0, 116, 320, 28, '#6e7560');
   for (let row = 0; row < 3; row++) {
     const y = 118 + row * 9;
     block(0, y, 320, 1, '#4e5b4f');
-    for (let x = 12 + (row % 2) * 18; x < 320; x += 36) {
+    for (let x = 12 + (row % 2) * 18 - camera % 36; x < 320; x += 36) {
       block(x, y + 1, 1, 8, '#515f51');
       block(x + 2, y + 1, 13, 1, '#848a71');
     }
   }
 
+  // Lunge to the dummy for the hit, then follow the swordsman down the path.
+  let lunge = 0;
+  if (phase === 'strike') lunge = Math.min(1, progress * 5);
+  if (phase === 'advance') lunge = 1 - progress;
+  if (phase === 'complete') lunge = 1;
+  const stride = phase === 'advance' ? Math.round(Math.abs(Math.sin(progress * Math.PI * 6)) * 2) : 0;
+  ctx.save();
+  ctx.translate(Math.round(146 * lunge), -stride);
   block(55, 113, 28, 2, '#4a5549');
   paintSprite(ctx, swordsman, ['#202e2e', '#708b85', '#d2b688', '#fff0c6', '#859760'], 55, 90);
   for (let i = 0; i < 12; i++) {
@@ -74,10 +92,26 @@ export function drawTrainingYard(canvas: HTMLCanvasElement, openedLocks: number)
   }
   block(71, 104, 2, 7, '#e4b875');
 
-  block(233, 113, 28, 2, '#4a5549');
-  paintSprite(ctx, dummy, ['#392f29', '#b78856', '#d4ac79', '#815e44'], 233, 86);
-  for (let lock = openedLocks; lock < 3; lock++) {
-    block(240 + lock * 4, 100, 3, 4, '#51392a');
-    block(240 + lock * 4, 100, 2, 2, '#ffce80');
-  }
+  ctx.restore();
+
+  const wood = ['#392f29', '#b78856', '#d4ac79', '#815e44'];
+  encounters.forEach((dummyEncounter, index) => {
+    const x = 233 + index * 256 - camera;
+    if (x < -28 || x >= canvas.width) return;
+    const shattered = index < encounterIndex || (index === encounterIndex &&
+      (phase === 'advance' || phase === 'complete' || (phase === 'strike' && progress >= 0.2)));
+    block(x, 113, 28, 2, '#4a5549');
+    if (shattered) {
+      paintSprite(ctx, dummy.slice(0, 4), wood, x + 12, 106);
+      paintSprite(ctx, dummy.slice(9), wood, x - 3, 104);
+      block(x + 4, 110, 4, 2, '#b78856');
+      return;
+    }
+    paintSprite(ctx, dummy, wood, x, 86);
+    const firstLock = index === encounterIndex ? openedLocks : 0;
+    for (let lock = firstLock; lock < dummyEncounter.steps.length; lock++) {
+      block(x + 7 + lock * 4, 100, 3, 4, '#51392a');
+      block(x + 7 + lock * 4, 100, 2, 2, '#ffce80');
+    }
+  });
 }
