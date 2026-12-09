@@ -1,0 +1,166 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { repairs, restored } from './repairEncounters';
+  import { editInscription } from './vim/inscription';
+  import { drawTrainingYard } from './trainingYard';
+
+  let index = $state(0);
+  let repair = $derived(repairs[index]);
+  let buffer = $state(repairs[0].start);
+  let solved = $derived(restored(repair, buffer));
+  let hintVisible = $state(true);
+  let canvas = $state<HTMLCanvasElement>();
+  let viewport = $state<HTMLDivElement>();
+  const locks = repairs.map(() => 1);
+
+  // Match the visible buffer to the demonstration so hints recover after undo.
+  let guideStep = $derived.by(() => {
+    let example = repair.start;
+    for (let i = 0; i < repair.guide.length; i++) {
+      if (example.mode === buffer.mode && example.cursor.row === buffer.cursor.row &&
+          example.cursor.column === buffer.cursor.column && example.lines.length === buffer.lines.length &&
+          example.lines.every((line, row) => line === buffer.lines[row])) return i;
+      example = editInscription(example, repair.guide[i]);
+    }
+    return -1;
+  });
+
+  $effect(() => {
+    if (!repair.delayHint) return;
+    const timer = window.setTimeout(() => hintVisible = true, 1100);
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    if (!canvas) return;
+    const surface = canvas;
+    const encounter = index;
+    if (!solved || prefersReducedMotion.current) {
+      drawTrainingYard(surface, encounter, 0, solved ? 'complete' : 'aim', 0, 'idle', locks);
+      return;
+    }
+    const start = performance.now();
+    let frame = requestAnimationFrame(draw);
+    function draw(now: number) {
+      const fraction = Math.min(1, (now - start) / 550);
+      drawTrainingYard(surface, encounter, 1, 'strike', fraction, 'idle', locks);
+      if (fraction < 1) frame = requestAnimationFrame(draw);
+    }
+    return () => cancelAnimationFrame(frame);
+  });
+
+  function open(next: number) {
+    if (index !== next) hintVisible = !repairs[next].delayHint;
+    index = next;
+    buffer = repairs[next].start;
+  }
+
+  async function input(key: string) {
+    if (solved) return;
+    buffer = editInscription(buffer, key);
+    await tick();
+    const cursor = viewport?.querySelector<HTMLElement>('.cursor');
+    if (viewport && cursor) {
+      const box = viewport.getBoundingClientRect();
+      const cell = cursor.getBoundingClientRect();
+      if (cell.right > box.right) viewport.scrollLeft += cell.right - box.right;
+      if (cell.left < box.left) viewport.scrollLeft -= box.left - cell.left;
+      if (cell.bottom > box.bottom) viewport.scrollTop += cell.bottom - box.bottom;
+      if (cell.top < box.top) viewport.scrollTop -= box.top - cell.top;
+    }
+  }
+
+  function keydown(event: KeyboardEvent) {
+    if (solved || event.isComposing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    const key = event.key;
+    if (event.target instanceof HTMLButtonElement && (key === 'Enter' || key === ' ')) return;
+    if (key.length !== 1 && !['Enter', 'Escape', 'Backspace'].includes(key)) return;
+    if (event.target instanceof HTMLButtonElement) event.target.blur();
+    event.preventDefault();
+    input(key);
+  }
+</script>
+
+<svelte:window onkeydown={keydown} />
+
+<section aria-label="문양 복원 전투">
+  <header><h2>{repair.prompt}</h2><span>{index + 1} / {repairs.length}</span></header>
+  <div class="yard">
+    <canvas bind:this={canvas} width="320" height="144" aria-label="문양을 두른 목각 인형과 검사"></canvas>
+    <div class="buffer" role="group" aria-label="갑옷의 Vim 편집창">
+      <div class="viewport" bind:this={viewport}>
+        {#each buffer.lines as line, r}
+          <div class="line">{#each line as letter, c}<span
+            class:cursor={r + 1 === buffer.cursor.row && c + 1 === buffer.cursor.column}
+            class:insert={buffer.mode === 'INSERT'}
+            class:crack={r === 0 && letter === 'x' && c + 1 === repair.crack}
+          >{letter}</span>{/each}{#if r + 1 === buffer.cursor.row && buffer.cursor.column > line.length}<span class="cursor" class:insert={buffer.mode === 'INSERT'}> </span>{/if}</div>
+        {/each}
+      </div>
+      <div class="modeline"><span>{buffer.mode}</span><span>{buffer.cursor.row},{buffer.cursor.column}</span></div>
+    </div>
+    {#if solved}<b class="crit">CRIT!</b>{/if}
+  </div>
+  <footer>
+    <div class="goal"><span>목표 문양</span><pre>{repair.goal.join('\n')}</pre></div>
+    <p aria-live="polite">
+      {#if solved}{index === repairs.length - 1 ? '제2장 완료 · 모든 문양을 복원했다!' : '결정타! 문양이 복원됐다.'}
+      {:else if buffer.mode === 'INSERT'}글자를 새기고 Esc로 검을 들어라.
+      {:else if guideStep < 0}목표와 비교해 봐. 잘못 벤 글자는 u로 되돌릴 수 있어.
+      {:else if repair.crack}밑줄 친 x 위에 검을 놓고 그 글자만 베어라.
+      {:else}{repair.prompt}.{/if}
+    </p>
+    {#if solved}
+      {#if index < repairs.length - 1}
+        <button onclick={() => open(index + 1)}>다음 문양</button>
+      {:else}
+        <button onclick={() => open(0)}>제2장 다시 수련하기</button>
+      {/if}
+    {:else}
+      {#if hintVisible}
+        <div class="keys" role="group" aria-label="추천 키 순서">
+          {#each repair.guide as key, i}
+            <button aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
+              input(key);
+              if (event.detail > 0) event.currentTarget.blur();
+            }}>{key === 'Escape' ? 'Esc' : key}</button>
+          {/each}
+        </div>
+      {/if}
+      <button class="reset" onclick={() => open(index)}>문양 초기화</button>
+    {/if}
+  </footer>
+</section>
+
+<style>
+  section { border: 2px solid #506458; background: #1b2c29; }
+  header, .modeline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  header { padding: 14px 16px; }
+  header span { color: #ffce80; white-space: nowrap; }
+  h2 { margin: 0; font-size: clamp(16px, 2.5vw, 21px); }
+  .yard { position: relative; }
+  canvas { display: block; width: 100%; image-rendering: pixelated; }
+  .buffer { position: absolute; right: 3%; bottom: 44%; width: max-content; min-width: 28%; max-width: 94%;
+    border: 2px solid #778976; background: #080c0b; font: clamp(16px, 3vw, 25px)/1.15 'D2Coding', monospace; }
+  .viewport { overflow: auto; max-height: 3.7em; }
+  .line { width: max-content; min-height: 1.2em; padding: 0 6px; white-space: pre; }
+  .modeline { padding: 2px 6px; background: #36433d; font-size: 12px; }
+  .cursor { color: #080c0b; background: #ecedda; }
+  .cursor.insert { color: inherit; background: transparent; box-shadow: inset 2px 0 #ffce80; }
+  @media (prefers-reduced-motion: no-preference) {
+    .cursor:not(.insert) { animation: blink 1.25s step-end infinite; }
+    @keyframes blink { 65% { color: #ecedda; background: transparent; } }
+  }
+  .crack { border-bottom: 2px solid #ffce80; }
+  .crit { position: absolute; left: 70%; bottom: 21%; color: #ffce80; text-shadow: 2px 2px #262919; }
+  footer { padding: 12px 16px 18px; text-align: center; }
+  .goal, .keys { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
+  pre { margin: 0; padding: 4px 8px; color: #c3db99; background: #121d1d; text-align: left; font: 16px 'D2Coding', monospace; }
+  button { min-height: 44px; min-width: 44px; padding: 0 10px; border: 2px solid #82937b; border-bottom-width: 5px;
+    background: #34473e; color: inherit; font: inherit; cursor: pointer; }
+  .keys button { font: 18px 'D2Coding', monospace; }
+  [aria-current='step'] { color: #18251d; background: #c3db99; }
+  button:focus-visible { outline: 2px solid #ffce80; }
+  .reset { margin-top: 8px; border: 0; background: transparent; text-decoration: underline; }
+</style>

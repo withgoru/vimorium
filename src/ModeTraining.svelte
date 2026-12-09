@@ -2,6 +2,8 @@
   import { freshSlate, pressKey } from './vim/slate';
   import { lessons, metGoal } from './modeLessons';
 
+  let { onward }: { onward: () => void } = $props();
+
   let index = $state(0);
   let lesson = $derived(lessons[index]);
   let slate = $state(freshSlate());
@@ -66,6 +68,7 @@
       {#if index < lessons.length - 1}
         <button type="button" onclick={() => openSlate(index + 1)}>다음 석판</button>
       {:else}
+        <button type="button" onclick={onward}>제2장 시작</button>
         <button type="button" onclick={() => openSlate(0)}>다시 수련하기</button>
       {/if}
     {:else}
