@@ -108,7 +108,7 @@
 
 ### 첫 구현 구간과 완료 기준
 
-현재 시연은 `w → b → e`의 착지점을 한 문양에 맞춰 둔 장면이다. Safari에서 플레이어가 키 입력과 전투 흐름을 확인했다. Safari에서 한글이 깨지는 현상과 Brave에서 데모가 동작하지 않는 현상은 후속 브라우저 테스트에서 다룬다. [단어 갑옷 시연](previews/word-armor.html)
+현재 시연은 `w → b → e`의 착지점을 한 문양에 맞춰 둔 장면이다. Safari에서 플레이어가 키 입력과 전투 흐름을 확인했다. Safari에서 시연 파일의 한글 표시를 검증했고, Brave에서는 외부 폰트 응답을 기다리는 동안에도 첫 전투를 끝낼 수 있게 했다. [단어 갑옷 시연](previews/word-armor.html) · [Safari 재현 기록](playtests/safari-korean.md) · [Brave 재현 기록](playtests/brave-first-combat.md)
 
 첫 구현 구간에는 `iron fang`과 `enchanted fang`을 지닌 인형을 차례로 둔다. 각 문양의 맨 앞에서 시작해 같은 Vim 이동 규칙을 적용한다. 아래 표의 열 번호는 화면에 표시하는 1부터 센 값이다.
 

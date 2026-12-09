@@ -16,7 +16,6 @@
   </footer>
 </section>
 <style>
-@import url("https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;700&family=Grandiflora+One&display=swap");
 @font-face {
   font-family: "D2Coding";
   src: local("D2Coding"), local("D2Coding Regular"), url("https://cdn.jsdelivr.net/gh/naver/d2-coding-font@VER1.4.0/fonts/ttf/D2Coding-Regular.ttf") format("truetype");
@@ -94,5 +93,10 @@ buttons.forEach((b,i)=>b.addEventListener('click',()=>input(keys[i])));
 document.addEventListener('keydown',e=>{if(!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&keys.includes(e.key)){e.preventDefault();input(e.key)}});
 restore(window.openai?.widgetState);
 window.addEventListener('openai:set_globals',e=>{const g=e.detail?.globals;if(g&&'widgetState' in g)restore(g.widgetState)});
+// The first frame and its controls are ready even if the font service stalls.
+const fonts = document.createElement('link');
+fonts.rel = 'stylesheet';
+fonts.href = 'https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;700&family=Grandiflora+One&display=swap';
+document.head.append(fonts);
 })();
 </script>
