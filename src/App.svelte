@@ -21,7 +21,7 @@
   onMount(() => { startedAt = performance.now(); });
 
   let chapter = $state<'motions' | 'modes' | keyof typeof editingChapters>('motions');
-  const nextChapter = { 2: 3, 3: 4, 4: 5, 5: undefined } as const;
+  const nextChapter = { 2: 3, 3: 4, 4: 5, 5: 6, 6: undefined } as const;
   let onward = $derived.by(() => {
     const next = typeof chapter === 'number' ? nextChapter[chapter] : undefined;
     return next && (() => chapter = next);
