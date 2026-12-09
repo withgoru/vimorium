@@ -23,9 +23,11 @@ function paintSprite(ctx: CanvasRenderingContext2D, pixels: string[], palette: s
   });
 }
 
+const trainingLocks = encounters.map(encounter => encounter.steps.length);
+
 export function drawTrainingYard(
   canvas: HTMLCanvasElement, encounterIndex: number, openedLocks: number,
-  phase: CombatPhase, progress: number, sweep: SweepState,
+  phase: CombatPhase, progress: number, sweep: SweepState, locks: readonly number[] = trainingLocks,
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -102,7 +104,7 @@ export function drawTrainingYard(
   ctx.restore();
 
   const wood = ['#392f29', '#b78856', '#d4ac79', '#815e44'];
-  encounters.forEach((dummyEncounter, index) => {
+  locks.forEach((lockCount, index) => {
     const x = 233 + index * 256 - camera;
     if (x < -28 || x >= canvas.width) return;
     const shattered = index < encounterIndex || (index === encounterIndex &&
@@ -128,7 +130,7 @@ export function drawTrainingYard(
       }
     }
     const firstLock = index === encounterIndex ? openedLocks : 0;
-    for (let lock = firstLock; lock < dummyEncounter.steps.length; lock++) {
+    for (let lock = firstLock; lock < lockCount; lock++) {
       const lockY = (windup ? 102 : 100) + 4 * Math.floor(lock / 3);
       const lockX = x + 7 + (lock % 3) * 4;
       block(lockX, lockY, 3, 4, '#51392a');

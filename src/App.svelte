@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RepairTraining from './RepairTraining.svelte';
   import ModeTraining from './ModeTraining.svelte';
   import { drawTrainingYard } from './trainingYard';
   import { moveCursor, type Cursor } from './vim/wordMotion';
@@ -18,7 +19,7 @@
   let startedAt = 0;
   onMount(() => { startedAt = performance.now(); });
 
-  let modeTraining = $state(false);
+  let chapter = $state<'motions' | 'modes' | 'repair'>('motions');
   let encounterIndex = $state(0);
   let encounter = $derived(encounters[encounterIndex]);
   let canvas = $state<HTMLCanvasElement>();
@@ -33,7 +34,7 @@
   let next = $derived(phase === 'aim' && !askingPrediction ? encounter.steps.at(completed) : undefined);
 
   $effect(() => {
-    if (!modeTraining && canvas) drawTrainingYard(canvas, encounterIndex, completed, phase, progress, sweep);
+    if (chapter === 'motions' && canvas) drawTrainingYard(canvas, encounterIndex, completed, phase, progress, sweep);
   });
 
   // The first dummy teaches a head-height sweep. A hit retries the dodge
@@ -129,10 +130,12 @@
 <main>
   <header>
     <h1>Vimorium</h1>
-    <span>{modeTraining ? '독립 수련 · 네 가지 자세' : '제1장 · 검 끝을 놓는 법'}</span>
+    <span>{chapter === 'repair' ? '제2장 · 문양을 고치는 법' : chapter === 'modes' ? '독립 수련 · 네 가지 자세' : '제1장 · 검 끝을 놓는 법'}</span>
   </header>
-  {#if modeTraining}
-    <ModeTraining />
+  {#if chapter === 'repair'}
+    <RepairTraining />
+  {:else if chapter === 'modes'}
+    <ModeTraining onward={() => chapter = 'repair'} />
   {:else}
   <section aria-labelledby="mission">
     <div class="objective">
@@ -195,7 +198,7 @@
         <button class="continue" type="button" onclick={() => phase = 'advance'}>줄 이동 수련 시작</button>
       {/if}
       {#if !playtest && phase === 'complete' && encounterIndex === encounters.length - 1}
-        <button class="continue" type="button" onclick={() => modeTraining = true}>네 가지 자세 수련 시작</button>
+        <button class="continue" type="button" onclick={() => chapter = 'modes'}>네 가지 자세 수련 시작</button>
       {/if}
       {#if sweep === 'warning'}
         <button class="dodge" type="button" aria-label="아래로 회피" onclick={() => dodge('회피 버튼')}>↓ 회피</button>
