@@ -2,20 +2,47 @@
   import { drawTrainingYard } from './trainingYard';
   import { moveWord } from './vim/wordMotion';
 
-  const inscription = 'iron fang';
-  const steps = [
-    { key: 'w', hint: '다음 단어의 첫 글자' },
-    { key: 'b', hint: '앞 단어의 첫 글자' },
-    { key: 'e', hint: '현재 단어의 끝 글자' },
-  ] as const;
+  import { encounters, type CombatPhase } from './wordArmor';
+  import { prefersReducedMotion } from 'svelte/motion';
+
+  let encounterIndex = $state(0);
+  let encounter = $derived(encounters[encounterIndex]);
   let canvas: HTMLCanvasElement;
-  let column = $state(1);
+  let column = $state(encounters[0].startColumn);
   let completed = $state(0);
   let mistakes = $state(0);
-  let next = $derived(steps.at(completed));
-  let target = $derived(next && moveWord(inscription, column, next.key));
+  let phase = $state<CombatPhase>('aim');
+  let progress = $state(0);
+  let next = $derived(phase === 'aim' ? encounter.steps.at(completed) : undefined);
 
-  $effect(() => drawTrainingYard(canvas, completed));
+  $effect(() => drawTrainingYard(canvas, encounterIndex, completed, phase, progress));
+
+  $effect(() => {
+    const activePhase = phase;
+    if (activePhase !== 'strike' && activePhase !== 'advance') return;
+    const reduced = prefersReducedMotion.current;
+    const duration = activePhase === 'strike' ? 650 : 850;
+    const start = performance.now();
+    let frame = requestAnimationFrame(tick);
+    function tick(now: number) {
+      const fraction = Math.min(1, (now - start) / duration);
+      progress = reduced ? 1 : fraction;
+      if (fraction < 1) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      progress = 0;
+      if (activePhase === 'advance') {
+        encounterIndex++;
+        column = encounters[encounterIndex].startColumn;
+        completed = 0;
+        phase = 'aim';
+      } else {
+        phase = encounterIndex + 1 < encounters.length ? 'advance' : 'complete';
+      }
+    }
+    return () => cancelAnimationFrame(frame);
+  });
 
   function enterKey(key: string) {
     if (!next) return;
@@ -23,9 +50,12 @@
       mistakes++;
       return;
     }
-    column = moveWord(inscription, column, next.key);
+    const landing = moveWord(encounter.inscription, column, next.key);
+    if (landing !== next.column) return;
+    column = landing;
     completed++;
     mistakes = 0;
+    if (completed === encounter.steps.length) phase = 'strike';
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -47,27 +77,34 @@
   <section aria-labelledby="mission">
     <div class="objective">
       <h2 id="mission">갑옷의 잠금쇠 세 개를 풀어라</h2>
-      <span aria-label={`해제한 잠금쇠 ${completed}개, 총 ${steps.length}개`}>{completed} / {steps.length}</span>
+      <span aria-label={`해제한 잠금쇠 ${completed}개, 총 ${encounter.steps.length}개`}>{completed} / {encounter.steps.length}</span>
     </div>
     <div class="yard">
       <canvas bind:this={canvas} width="320" height="144"
         aria-label="대나무 수련장에서 검사가 목각 인형을 겨눈다."></canvas>
+      {#if phase !== 'advance'}
       <div class="buffer" role="group" aria-label="목각 인형의 Vim 편집창">
-        <div class="line">{#each inscription as letter, i}<span class:cursor={i + 1 === column} class:target={i + 1 === target}>{letter}</span>{/each}</div>
+        <div class="line">{#each encounter.inscription as letter, i}<span class:cursor={i + 1 === column} class:target={i + 1 === next?.column}>{letter}</span>{/each}</div>
         <div class="empty" aria-hidden="true">~</div>
         <div class="modeline"><span>NORMAL</span><span>1,{column}</span></div>
       </div>
+      {/if}
+      {#if phase === 'strike'}<b class="crit">CRIT!</b>{/if}
     </div>
     <footer>
       <p aria-live="polite">
-        {#if next && target}
-          {#if mistakes}다시 시도 · {/if}{next.hint} <strong>{inscription[target - 1]}</strong>를 겨눠
+        {#if next}
+          {#if mistakes}다시 시도 · {/if}{next.hint} <strong>{encounter.inscription[next.column - 1]}</strong>를 겨눠
+        {:else if phase === 'strike'}
+          결정타! 갑옷이 갈라졌다.
+        {:else if phase === 'advance'}
+          다음 인형으로 전진 중…
         {:else}
-          잠금쇠 세 개를 모두 풀었다!
+          두 인형 격파 · 단어 갑옷 수련 완료!
         {/if}
       </p>
       <div class="keys" role="group" aria-label="수련 키 순서">
-        {#each steps as step, index}
+        {#each encounter.steps as step, index}
           <button type="button" class:current={index === completed} class:done={index < completed}
             aria-current={index === completed ? 'step' : undefined}
             disabled={!next} onclick={() => enterKey(step.key)}>
@@ -102,7 +139,8 @@
   .objective span { font: 15px 'Google Sans Code', monospace; color: #ffce80; white-space: nowrap; }
   .yard { position: relative; }
   canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-  .buffer { position: absolute; left: 77%; bottom: 43%; transform: translateX(-50%); width: clamp(116px, 24%, 210px); background: #080c0b; color: #ecedda; border: 2px solid #778976; font: clamp(16px, 2.8vw, 24px)/1.15 'D2Coding', monospace; }
+  .buffer { position: absolute; left: 77%; bottom: 43%; transform: translateX(-50%); width: max-content; min-width: clamp(116px, 24%, 210px); background: #080c0b; color: #ecedda; border: 2px solid #778976; font: clamp(16px, 2.8vw, 24px)/1.15 'D2Coding', monospace; }
+  .crit { position: absolute; left: 77%; bottom: 20%; transform: translateX(-50%) rotate(-8deg); color: #ffce80; text-shadow: 2px 2px #262919; font: 800 clamp(18px, 4vw, 38px)/1 'Google Sans Code', monospace; }
   .buffer::after { content: ''; position: absolute; left: calc(50% - 5px); bottom: -7px; border: 5px solid transparent; border-top: 5px solid #778976; border-bottom: 0; }
   .line { padding: 5px 8px 0; white-space: pre; }
   .cursor { color: #080c0b; background: #ecedda; animation: blink 1.25s step-end infinite; }
