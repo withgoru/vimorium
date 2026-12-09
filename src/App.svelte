@@ -4,6 +4,18 @@
 
   import { encounters, type CombatPhase, type SweepState } from './wordArmor';
   import { prefersReducedMotion } from 'svelte/motion';
+  import { onMount } from 'svelte';
+
+  const playtest = new URLSearchParams(window.location.search).has('playtest');
+  let firstInput = $state('');
+  let firstLockSeconds = $state<number>();
+  let missedSweeps = $state(0);
+  let dodgeInput = $state('');
+  let firstStrike = $state(false);
+  // null means unanswered; 0 is the participant's explicit "don't know".
+  let prediction = $state<number | null>(null);
+  let startedAt = 0;
+  onMount(() => { startedAt = performance.now(); });
 
   let encounterIndex = $state(0);
   let encounter = $derived(encounters[encounterIndex]);
@@ -15,7 +27,8 @@
   let sweep = $state<SweepState>('idle');
   let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
   let progress = $state(0);
-  let next = $derived(phase === 'aim' ? encounter.steps.at(completed) : undefined);
+  let askingPrediction = $derived(playtest && encounterIndex === 1 && prediction === null);
+  let next = $derived(phase === 'aim' && !askingPrediction ? encounter.steps.at(completed) : undefined);
 
   $effect(() => drawTrainingYard(canvas, encounterIndex, completed, phase, progress, sweep));
 
@@ -26,15 +39,20 @@
     if (state === 'idle') return;
     const delay = { warning: 2000, dodged: 550, hit: 650 }[state];
     const timer = window.setTimeout(() => {
-      if (state === 'warning') sweep = 'hit';
+      if (state === 'warning') {
+        if (playtest) missedSweeps++;
+        sweep = 'hit';
+      }
       if (state === 'hit') sweep = 'warning';
       if (state === 'dodged') sweep = 'idle';
     }, delay);
     return () => clearTimeout(timer);
   });
 
-  function dodge() {
-    if (sweep === 'warning') sweep = 'dodged';
+  function dodge(source: '방향키' | '회피 버튼') {
+    if (sweep !== 'warning') return;
+    if (playtest) dodgeInput = source;
+    sweep = 'dodged';
   }
 
   $effect(() => {
@@ -64,8 +82,9 @@
     return () => cancelAnimationFrame(frame);
   });
 
-  function enterKey(key: string) {
+  function enterKey(key: string, source: '키보드' | '키캡') {
     if (!next || waitingForDodge) return;
+    if (playtest && !firstInput) firstInput = source;
     if (key !== next.key) {
       mistakes++;
       return;
@@ -75,8 +94,12 @@
     column = landing;
     completed++;
     mistakes = 0;
-    if (encounterIndex === 0 && completed === 1) sweep = 'warning';
+    if (encounterIndex === 0 && completed === 1) {
+      if (playtest) firstLockSeconds = Math.round((performance.now() - startedAt) / 1000);
+      sweep = 'warning';
+    }
     if (completed === encounter.steps.length) {
+      if (playtest && encounterIndex === 0) firstStrike = true;
       sweep = 'idle';
       phase = 'strike';
     }
@@ -86,14 +109,14 @@
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     if (next && event.key.startsWith('Arrow')) {
       event.preventDefault();
-      if (event.key === 'ArrowDown' && !event.repeat) dodge();
+      if (event.key === 'ArrowDown' && !event.repeat) dodge('방향키');
       return;
     }
     if (event.repeat) return;
     // Leave navigation and native button activation (Enter/Space) to the browser.
     if (!next || event.key.length !== 1 || event.key === ' ') return;
     event.preventDefault();
-    enterKey(event.key);
+    enterKey(event.key, '키보드');
   }
 </script>
 
@@ -113,8 +136,12 @@
       <canvas bind:this={canvas} width="320" height="144"
         aria-label="대나무 수련장에서 검사가 목각 인형을 겨눈다."></canvas>
       {#if phase !== 'advance'}
-      <div class="buffer" role="group" aria-label="목각 인형의 Vim 편집창">
-        <div class="line">{#each encounter.inscription as letter, i}<span class:cursor={i + 1 === column} class:target={i + 1 === next?.column}>{letter}</span>{/each}</div>
+      <div class="buffer" class:predicting={askingPrediction} role="group" aria-label="목각 인형의 Vim 편집창">
+        {#if askingPrediction}
+          <div class="line choices" role="group" aria-label="예상 도착 칸">{#each encounter.inscription as letter, i}<button type="button" class:cursor={i + 1 === column} aria-label={`${i + 1}열 ${letter === ' ' ? '공백' : letter}`} onclick={() => prediction = i + 1}>{letter}</button>{/each}</div>
+        {:else}
+          <div class="line">{#each encounter.inscription as letter, i}<span class:cursor={i + 1 === column} class:target={i + 1 === next?.column}>{letter}</span>{/each}</div>
+        {/if}
         <div class="empty" aria-hidden="true">~</div>
         <div class="modeline"><span>NORMAL</span><span>1,{column}</span></div>
       </div>
@@ -123,7 +150,9 @@
     </div>
     <footer>
       <p aria-live="polite">
-        {#if sweep === 'warning'}
+        {#if askingPrediction}
+          지금 w를 한 번 누르면 커서가 어디에 도착할까? 문양에서 한 칸을 골라봐.
+        {:else if sweep === 'warning'}
           인형이 머리 높이로 휘두른다! ↓로 숙여
         {:else if sweep === 'hit'}
           피격! 같은 위치에서 다시 피할 수 있어.
@@ -138,20 +167,32 @@
           두 인형 격파 · 단어 갑옷 수련 완료!
         {/if}
       </p>
+      {#if askingPrediction}
+        <button class="unsure" type="button" onclick={() => prediction = 0}>모르겠어요</button>
+      {:else}
       <div class="keys" role="group" aria-label="수련 키 순서">
         {#each encounter.steps as step, index}
           <button type="button" class:current={index === completed} class:done={index < completed}
             aria-current={index === completed ? 'step' : undefined}
-            disabled={!next || waitingForDodge} onclick={() => enterKey(step.key)}>
+            disabled={!next || waitingForDodge} onclick={() => enterKey(step.key, '키캡')}>
             {#key index === completed ? mistakes : 0}<span class:shake={index === completed && mistakes > 0}>{step.key}</span>{/key}
           </button>
         {/each}
       </div>
+      {/if}
       {#if sweep === 'warning'}
-        <button class="dodge" type="button" aria-label="아래로 회피" onclick={dodge}>↓ 회피</button>
+        <button class="dodge" type="button" aria-label="아래로 회피" onclick={() => dodge('회피 버튼')}>↓ 회피</button>
       {/if}
     </footer>
   </section>
+  {#if playtest && phase === 'complete'}
+    <section class="results" aria-label="플레이테스트 관찰 기록">
+      <h2>이번 플레이 기록</h2>
+      <p>첫 입력 {firstInput} · 첫 잠금쇠까지 {firstLockSeconds}초 · 첫 결정타 {firstStrike ? '성공' : '미도달'}</p>
+      <p>회피 {dodgeInput} · 피격 {missedSweeps}회</p>
+      <p>힌트 전 예측 {prediction ? `${prediction}열 (${encounter.inscription[prediction - 1] === ' ' ? '공백' : encounter.inscription[prediction - 1]})` : '모르겠어요'}</p>
+    </section>
+  {/if}
 </main>
 
 <style>
@@ -181,6 +222,14 @@
   .crit { position: absolute; left: 77%; bottom: 20%; transform: translateX(-50%) rotate(-8deg); color: #ffce80; text-shadow: 2px 2px #262919; font: 800 clamp(18px, 4vw, 38px)/1 'Google Sans Code', monospace; }
   .buffer::after { content: ''; position: absolute; left: calc(50% - 5px); bottom: -7px; border: 5px solid transparent; border-top: 5px solid #778976; border-bottom: 0; }
   .line { padding: 5px 8px 0; white-space: pre; }
+  .choices { display: flex; }
+  .buffer.predicting { left: 50%; }
+  .choices button { display: inline-block; min-width: 0; width: clamp(18px, 4vw, 32px); height: 44px; padding: 0; border: 0; font: inherit; color: inherit; background: transparent; }
+  .choices button.cursor { background: #ecedda; color: #080c0b; }
+  .choices button:hover, .choices button:focus-visible { outline: 2px solid #ffce80; z-index: 1; }
+  .unsure { margin: 0 auto; font: inherit; }
+  .results { margin-top: 1rem; padding: 1rem; }
+  .results p { margin: .5rem 0 0; }
   .cursor { color: #080c0b; background: #ecedda; animation: blink 1.25s step-end infinite; }
   @keyframes blink { 65% { color: #ecedda; background: transparent; } }
   @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
