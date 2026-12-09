@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { editingChapters } from './repairEncounters';
   import RepairTraining from './RepairTraining.svelte';
   import ModeTraining from './ModeTraining.svelte';
   import { drawTrainingYard } from './trainingYard';
@@ -19,7 +20,12 @@
   let startedAt = 0;
   onMount(() => { startedAt = performance.now(); });
 
-  let chapter = $state<'motions' | 'modes' | 'repair' | 'ranges'>('motions');
+  let chapter = $state<'motions' | 'modes' | keyof typeof editingChapters>('motions');
+  const nextChapter = { 2: 3, 3: 4, 4: 5, 5: undefined } as const;
+  let onward = $derived.by(() => {
+    const next = typeof chapter === 'number' ? nextChapter[chapter] : undefined;
+    return next && (() => chapter = next);
+  });
   let encounterIndex = $state(0);
   let encounter = $derived(encounters[encounterIndex]);
   let canvas = $state<HTMLCanvasElement>();
@@ -130,14 +136,14 @@
 <main>
   <header>
     <h1>Vimorium</h1>
-    <span>{chapter === 'ranges' ? '제3장 · 범위를 베는 법' : chapter === 'repair' ? '제2장 · 문양을 고치는 법' : chapter === 'modes' ? '독립 수련 · 네 가지 자세' : '제1장 · 검 끝을 놓는 법'}</span>
+    <span>{typeof chapter === 'number' ? `제${chapter}장 · ${editingChapters[chapter].title}` : chapter === 'modes' ? '독립 수련 · 네 가지 자세' : '제1장 · 검 끝을 놓는 법'}</span>
   </header>
-  {#if chapter === 'ranges'}
-    <RepairTraining chapter={3} />
-  {:else if chapter === 'repair'}
-    <RepairTraining chapter={2} onward={() => chapter = 'ranges'} />
+  {#if typeof chapter === 'number'}
+    {#key chapter}
+      <RepairTraining {chapter} {onward} />
+    {/key}
   {:else if chapter === 'modes'}
-    <ModeTraining onward={() => chapter = 'repair'} />
+    <ModeTraining onward={() => chapter = 2} />
   {:else}
   <section aria-labelledby="mission">
     <div class="objective">

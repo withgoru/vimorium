@@ -1,8 +1,11 @@
 import { moveCursor, type Cursor } from './wordMotion.ts';
 
-export type PendingOperator = 'd' | 'c' | 'di' | 'ci';
+import { readCharacters, type Register } from './register.ts';
+
+export type PendingOperator = 'd' | 'c' | 'di' | 'ci' | 'y' | 'yi';
 
 interface Cut {
+  register: Register;
   lines: string[];
   // Insertion point, also used to place the Normal cursor after a deletion.
   cursor: Cursor;
@@ -45,7 +48,7 @@ export function cutTarget(lines: readonly string[], cursor: Cursor, pending: Pen
     const kept = [...lines.slice(0, first - 1), ...(change ? [''] : []), ...lines.slice(last)];
     if (!kept.length) kept.push('');
     const dest = Math.min(first, kept.length);
-    return { lines: kept, cursor: { row: dest, column: Math.max(0, kept[dest - 1].search(/\S/)) + 1 } };
+    return { register: { kind: 'line', text: lines.slice(first - 1, last).join('\n') }, lines: kept, cursor: { row: dest, column: Math.max(0, kept[dest - 1].search(/\S/)) + 1 } };
   } else if (key === 'w') {
     // cw on a word changes its remaining characters, preserving following spaces.
     const word = insideWord(line, at);
@@ -68,6 +71,6 @@ export function cutTarget(lines: readonly string[], cursor: Cursor, pending: Pen
   else return;
 
   const joined = lines[first - 1].slice(0, from) + lines[last - 1].slice(to);
-  return { lines: [...lines.slice(0, first - 1), joined, ...lines.slice(last)],
+  return { register: readCharacters(lines, first, from, last, to), lines: [...lines.slice(0, first - 1), joined, ...lines.slice(last)],
     cursor: { row: first, column: from + 1 } };
 }
