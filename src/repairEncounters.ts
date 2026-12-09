@@ -7,6 +7,7 @@ export interface Repair {
   guide: string[];
   crack?: number;
   delayHint?: boolean;
+  sweepAfterDelete?: boolean;
 }
 
 export const repairs: Repair[] = [
@@ -22,7 +23,20 @@ export const repairs: Repair[] = [
     goal: ['ember'], guide: ['u'] },
 ];
 
+export const rangeEncounters: Repair[] = [
+  { prompt: '녹과 뒤 공백을 함께 베어라', start: openInscription(['rust fang']),
+    goal: ['fang'], guide: ['d', 'w'], sweepAfterDelete: true },
+  { prompt: '이번에는 녹만 베고 공백은 남겨라', start: openInscription(['rust fang']),
+    goal: [' fang'], guide: ['d', 'e'] },
+  { prompt: '양옆의 공백을 살려 녹슨 단어만 베어라', start: openInscription(['iron rust fang'], 7),
+    goal: ['iron  fang'], guide: ['d', 'i', 'w'] },
+  { prompt: '따옴표 속 봉인을 on으로 바꿔라', start: openInscription(['seal "off"'], 8),
+    goal: ['seal "on"'], guide: ['c', 'i', '"', 'o', 'n', 'Escape'] },
+  { prompt: '저주받은 줄을 통째로 베어라', start: openInscription(['iron', 'curse', 'fang']),
+    goal: ['iron', 'fang'], guide: ['j', 'd', 'd'] },
+];
+
 export function restored(repair: Repair, state: Inscription): boolean {
-  return state.mode === 'NORMAL' && repair.goal.length === state.lines.length &&
+  return state.mode === 'NORMAL' && !state.pending && repair.goal.length === state.lines.length &&
     repair.goal.every((line, index) => line === state.lines[index]);
 }

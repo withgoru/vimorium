@@ -27,7 +27,7 @@ const trainingLocks = encounters.map(encounter => encounter.steps.length);
 
 export function drawTrainingYard(
   canvas: HTMLCanvasElement, encounterIndex: number, openedLocks: number,
-  phase: CombatPhase, progress: number, sweep: SweepState, locks: readonly number[] = trainingLocks,
+  phase: CombatPhase, progress: number, sweep: SweepState, locks: readonly number[] = trainingLocks, swordRaised = false,
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -96,8 +96,10 @@ export function drawTrainingYard(
   if (sweep === 'hit') ctx.translate(-4, 0);
   paintSprite(ctx, swordsman, ['#202e2e', '#708b85', '#d2b688', '#fff0c6', '#859760'], 55, 90);
   for (let i = 0; i < 12; i++) {
-    block(71 + i * 2, 107 - i, 3, 1, '#ece9c8');
-    block(71 + i * 2, 108 - i, 3, 1, '#718f87');
+    const x = 71 + i * (swordRaised ? 1 : 2);
+    const y = 107 - i * (swordRaised ? 2 : 1);
+    block(x, y, 3, 1, '#ece9c8');
+    block(x, y + 1, 3, 1, '#718f87');
   }
   block(71, 104, 2, 7, '#e4b875');
 

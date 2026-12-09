@@ -1,24 +1,29 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { repairs, restored } from './repairEncounters';
+  import { repairs, rangeEncounters, restored } from './repairEncounters';
   import { editInscription } from './vim/inscription';
   import { drawTrainingYard } from './trainingYard';
+  import type { SweepState } from './wordArmor';
 
+  let { chapter, onward }: { chapter: 2 | 3; onward?: () => void } = $props();
+  let encounters = $derived(chapter === 3 ? rangeEncounters : repairs);
+  let sweep = $state<SweepState>('idle');
+  let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
   let index = $state(0);
-  let repair = $derived(repairs[index]);
-  let buffer = $state(repairs[0].start);
+  let repair = $derived(encounters[index]);
+  let buffer = $state(untrack(() => encounters[0].start));
   let solved = $derived(restored(repair, buffer));
   let hintVisible = $state(true);
   let canvas = $state<HTMLCanvasElement>();
   let viewport = $state<HTMLDivElement>();
-  const locks = repairs.map(() => 1);
+  let locks = $derived(encounters.map(() => 1));
 
   // Match the visible buffer to the demonstration so hints recover after undo.
   let guideStep = $derived.by(() => {
     let example = repair.start;
     for (let i = 0; i < repair.guide.length; i++) {
-      if (example.mode === buffer.mode && example.cursor.row === buffer.cursor.row &&
+      if (example.pending === buffer.pending && example.mode === buffer.mode && example.cursor.row === buffer.cursor.row &&
           example.cursor.column === buffer.cursor.column && example.lines.length === buffer.lines.length &&
           example.lines.every((line, row) => line === buffer.lines[row])) return i;
       example = editInscription(example, repair.guide[i]);
@@ -33,11 +38,24 @@
   });
 
   $effect(() => {
+    const phase = sweep;
+    if (phase === 'idle') return;
+    const timer = window.setTimeout(() => {
+      sweep = phase === 'warning' ? 'hit' : phase === 'hit' ? 'warning' : 'idle';
+    }, { warning: 2000, hit: 650, dodged: 550 }[phase]);
+    return () => clearTimeout(timer);
+  });
+
+  function dodge() {
+    if (sweep === 'warning') sweep = 'dodged';
+  }
+
+  $effect(() => {
     if (!canvas) return;
     const surface = canvas;
     const encounter = index;
     if (!solved || prefersReducedMotion.current) {
-      drawTrainingYard(surface, encounter, 0, solved ? 'complete' : 'aim', 0, 'idle', locks);
+      drawTrainingYard(surface, encounter, 0, solved ? 'complete' : 'aim', 0, sweep, locks, !!buffer.pending);
       return;
     }
     const start = performance.now();
@@ -51,14 +69,18 @@
   });
 
   function open(next: number) {
-    if (index !== next) hintVisible = !repairs[next].delayHint;
+    if (index !== next) hintVisible = !encounters[next].delayHint;
+    sweep = 'idle';
     index = next;
-    buffer = repairs[next].start;
+    buffer = encounters[next].start;
   }
 
   async function input(key: string) {
-    if (solved) return;
+    if (solved || waitingForDodge) return;
+    const before = buffer;
     buffer = editInscription(buffer, key);
+    if (repair.sweepAfterDelete && !before.pending && buffer.pending === 'd') sweep = 'warning';
+    if (solved) sweep = 'idle';
     await tick();
     const cursor = viewport?.querySelector<HTMLElement>('.cursor');
     if (viewport && cursor) {
@@ -74,6 +96,11 @@
   function keydown(event: KeyboardEvent) {
     if (solved || event.isComposing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key;
+    if (chapter === 3 && key.startsWith('Arrow')) {
+      event.preventDefault();
+      if (!event.repeat && key === 'ArrowDown') dodge();
+      return;
+    }
     if (event.target instanceof HTMLButtonElement && (key === 'Enter' || key === ' ')) return;
     if (key.length !== 1 && !['Enter', 'Escape', 'Backspace'].includes(key)) return;
     if (event.target instanceof HTMLButtonElement) event.target.blur();
@@ -84,8 +111,8 @@
 
 <svelte:window onkeydown={keydown} />
 
-<section aria-label="문양 복원 전투">
-  <header><h2>{repair.prompt}</h2><span>{index + 1} / {repairs.length}</span></header>
+<section aria-label={chapter === 3 ? "범위 수련 전투" : "문양 복원 전투"}>
+  <header><h2>{repair.prompt}</h2><span>{index + 1} / {encounters.length}</span></header>
   <div class="yard">
     <canvas bind:this={canvas} width="320" height="144" aria-label="문양을 두른 목각 인형과 검사"></canvas>
     <div class="buffer" role="group" aria-label="갑옷의 Vim 편집창">
@@ -94,40 +121,46 @@
           <div class="line">{#each line as letter, c}<span
             class:cursor={r + 1 === buffer.cursor.row && c + 1 === buffer.cursor.column}
             class:insert={buffer.mode === 'INSERT'}
+            class:space={chapter === 3 && letter === ' '}
             class:crack={r === 0 && letter === 'x' && c + 1 === repair.crack}
           >{letter}</span>{/each}{#if r + 1 === buffer.cursor.row && buffer.cursor.column > line.length}<span class="cursor" class:insert={buffer.mode === 'INSERT'}> </span>{/if}</div>
         {/each}
       </div>
-      <div class="modeline"><span>{buffer.mode}</span><span>{buffer.cursor.row},{buffer.cursor.column}</span></div>
+      <div class="modeline"><span>{buffer.mode}{buffer.pending ? ' · ' + buffer.pending + ' …' : ''}</span><span>{buffer.cursor.row},{buffer.cursor.column}</span></div>
     </div>
     {#if solved}<b class="crit">CRIT!</b>{/if}
   </div>
   <footer>
-    <div class="goal"><span>목표 문양</span><pre>{repair.goal.join('\n')}</pre></div>
+    <div class="goal"><span>목표 문양</span><pre>{#each repair.goal.join('\n') as letter}<span class:space={chapter === 3 && letter === ' '}>{letter}</span>{/each}</pre>{#if chapter === 3 && repair.goal.some(line => line.includes(' '))}<small>· 공백</small>{/if}</div>
     <p aria-live="polite">
-      {#if solved}{index === repairs.length - 1 ? '제2장 완료 · 모든 문양을 복원했다!' : '결정타! 문양이 복원됐다.'}
+      {#if solved}{index === encounters.length - 1 ? (chapter === 3 ? '제3장 완료 · 범위 수련을 마쳤다!' : '제2장 완료 · 모든 문양을 복원했다!') : '결정타! 문양이 복원됐다.'}
+      {:else if sweep === 'warning'}갑옷이 머리 높이로 휘두른다! ↓로 숙여라.
+      {:else if sweep === 'hit'}피격! 검은 그대로다. 다음 휘두르기를 피해라.
+      {:else if buffer.pending}{buffer.pending} 입력됨 · {buffer.pending.endsWith('i') ? '안쪽 대상을 골라라.' : '검이 닿을 범위를 골라라.'}
       {:else if buffer.mode === 'INSERT'}글자를 새기고 Esc로 검을 들어라.
       {:else if guideStep < 0}목표와 비교해 봐. 잘못 벤 글자는 u로 되돌릴 수 있어.
       {:else if repair.crack}밑줄 친 x 위에 검을 놓고 그 글자만 베어라.
       {:else}{repair.prompt}.{/if}
     </p>
     {#if solved}
-      {#if index < repairs.length - 1}
+      {#if index < encounters.length - 1}
         <button onclick={() => open(index + 1)}>다음 문양</button>
       {:else}
-        <button onclick={() => open(0)}>제2장 다시 수련하기</button>
+        {#if onward}<button onclick={onward}>제3장 시작</button>{/if}
+        <button onclick={() => open(0)}>제{chapter}장 다시 수련하기</button>
       {/if}
     {:else}
       {#if hintVisible}
         <div class="keys" role="group" aria-label="추천 키 순서">
           {#each repair.guide as key, i}
-            <button aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
+            <button disabled={waitingForDodge} class:done={chapter === 3 && i < guideStep} aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
               input(key);
               if (event.detail > 0) event.currentTarget.blur();
             }}>{key === 'Escape' ? 'Esc' : key}</button>
           {/each}
         </div>
       {/if}
+      {#if sweep === 'warning'}<button class="dodge" aria-label="아래로 회피" onclick={dodge}>↓ 회피</button>{/if}
       <button class="reset" onclick={() => open(index)}>문양 초기화</button>
     {/if}
   </footer>
@@ -152,6 +185,10 @@
     .cursor:not(.insert) { animation: blink 1.25s step-end infinite; }
     @keyframes blink { 65% { color: #ecedda; background: transparent; } }
   }
+  .done { transform: translateY(2px); border-bottom-width: 2px; }
+  .dodge { margin-top: 8px; color: #18251d; background: #ffce80; }
+  .space { position: relative; }
+  .space::after { content: '·' / ''; position: absolute; left: 0; opacity: .65; }
   .crack { border-bottom: 2px solid #ffce80; }
   .crit { position: absolute; left: 70%; bottom: 21%; color: #ffce80; text-shadow: 2px 2px #262919; }
   footer { padding: 12px 16px 18px; text-align: center; }
