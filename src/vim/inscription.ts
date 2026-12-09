@@ -1,5 +1,7 @@
 import { moveCursor, type Cursor, type Motion } from './wordMotion.ts';
 
+import { cutTarget, type PendingOperator } from './operator.ts';
+
 interface Snapshot {
   lines: readonly string[];
   cursor: Cursor;
@@ -7,12 +9,13 @@ interface Snapshot {
 
 export interface Inscription extends Snapshot {
   mode: 'NORMAL' | 'INSERT';
+  pending: PendingOperator | null;
   history: readonly Snapshot[];
   insertion: Snapshot | null;
 }
 
 export function openInscription(lines: readonly string[], column = 1): Inscription {
-  return { lines, cursor: { row: 1, column }, mode: 'NORMAL', history: [], insertion: null };
+  return { lines, cursor: { row: 1, column }, mode: 'NORMAL', pending: null, history: [], insertion: null };
 }
 
 const motions = new Set<Motion>(['h', 'j', 'k', 'l', 'w', 'b', 'e', '0', '$']);
@@ -27,6 +30,19 @@ export function editInscription(state: Inscription, key: string): Inscription {
   const replace = (...replacement: string[]) => [...lines.slice(0, index), ...replacement, ...lines.slice(index + 1)];
 
   if (state.mode === 'NORMAL') {
+    if (state.pending) {
+      const pending = state.pending;
+      if (key === 'i' && (pending === 'd' || pending === 'c')) return { ...state, pending: pending === 'd' ? 'di' : 'ci' };
+      const normal = { ...state, pending: null };
+      const cut = cutTarget(lines, cursor, pending, key);
+      if (!cut) return normal;
+      if (pending.startsWith('c')) return { ...normal, ...cut, mode: 'INSERT', insertion: before };
+      if (cut.lines.length === lines.length && cut.lines.every((line, i) => line === lines[i])) return normal;
+      const end = Math.max(1, cut.lines[cut.cursor.row - 1].length);
+      return { ...normal, lines: cut.lines, cursor: { row: cut.cursor.row, column: Math.min(cut.cursor.column, end) },
+        history: [...history, before] };
+    }
+    if (key === 'd' || key === 'c') return { ...state, pending: key };
     if (motions.has(key as Motion)) return { ...state, cursor: moveCursor(lines, cursor, key as Motion) };
     if (key === 'x' && line.length) {
       return { ...state, lines: replace(line.slice(0, offset) + line.slice(column)),
