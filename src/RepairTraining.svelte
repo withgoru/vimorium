@@ -3,7 +3,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { editingChapters, restored } from './repairEncounters';
   import { comparePosition } from './vim/register';
-  import { editInscription } from './vim/inscription';
+  import { combatKey, playMacroStep } from './vim/macro';
   import { drawTrainingYard } from './trainingYard';
   import type { SweepState } from './wordArmor';
 
@@ -18,7 +18,9 @@
   let hintVisible = $state(true);
   let canvas = $state<HTMLCanvasElement>();
   let viewport = $state<HTMLDivElement>();
-  let locks = $derived(encounters.map(() => 1));
+  let locks = $derived(encounters.map(encounter => encounter.start.macro ? encounter.goal.length : 1));
+  let opened = $derived(buffer.macro ? repair.goal.filter((line, row) => line === buffer.lines[row]).length : 0);
+  let playing = $derived(buffer.macro?.phase === 'playing');
 
   let selection = $derived.by(() => {
     if (!buffer.anchor) return null;
@@ -35,7 +37,9 @@
   let guideStep = $derived.by(() => {
     let example = repair.start;
     for (let i = 0; i < repair.guide.length; i++) {
-      if (example.anchor?.row === buffer.anchor?.row && example.anchor?.column === buffer.anchor?.column &&
+      const sameMacro = example.macro?.phase === buffer.macro?.phase &&
+        (example.macro?.keys ?? []).join('\0') === (buffer.macro?.keys ?? []).join('\0');
+      if (sameMacro && example.anchor?.row === buffer.anchor?.row && example.anchor?.column === buffer.anchor?.column &&
           (chapter !== 4 || (example.register?.kind === buffer.register?.kind && example.register?.text === buffer.register?.text)) &&
           example.query === buffer.query &&
           (!example.lastSearch || example.lastSearch === buffer.lastSearch) &&
@@ -44,7 +48,7 @@
           example.pending === buffer.pending && example.mode === buffer.mode && example.cursor.row === buffer.cursor.row &&
           example.cursor.column === buffer.cursor.column && example.lines.length === buffer.lines.length &&
           example.lines.every((line, row) => line === buffer.lines[row])) return i;
-      example = editInscription(example, repair.guide[i]);
+      example = combatKey(example, repair.guide[i]);
     }
     return -1;
   });
@@ -64,6 +68,13 @@
     return () => clearTimeout(timer);
   });
 
+  $effect(() => {
+    if (buffer.macro?.phase !== 'playing') return;
+    // Expose the next register key before applying it to the live buffer.
+    const timer = window.setTimeout(() => buffer = playMacroStep(buffer), prefersReducedMotion.current ? 0 : 220);
+    return () => clearTimeout(timer);
+  });
+
   function dodge() {
     if (sweep === 'warning') sweep = 'dodged';
   }
@@ -72,15 +83,16 @@
     if (!canvas) return;
     const surface = canvas;
     const encounter = index;
+    const boss = !!repair.start.macro;
     if (!solved || prefersReducedMotion.current) {
-      drawTrainingYard(surface, encounter, 0, solved ? 'complete' : 'aim', 0, sweep, locks, !!buffer.pending);
+      drawTrainingYard(surface, encounter, opened, solved ? 'complete' : 'aim', 0, sweep, locks, !!buffer.pending, boss);
       return;
     }
     const start = performance.now();
     let frame = requestAnimationFrame(draw);
     function draw(now: number) {
       const fraction = Math.min(1, (now - start) / 550);
-      drawTrainingYard(surface, encounter, 1, 'strike', fraction, 'idle', locks);
+      drawTrainingYard(surface, encounter, 1, 'strike', fraction, 'idle', locks, false, boss);
       if (fraction < 1) frame = requestAnimationFrame(draw);
     }
     return () => cancelAnimationFrame(frame);
@@ -94,9 +106,10 @@
   }
 
   async function input(key: string) {
-    if (solved || waitingForDodge) return;
+    if (solved || playing || waitingForDodge) return;
     const before = buffer;
-    buffer = editInscription(buffer, key);
+    buffer = combatKey(before, key);
+    if (before.macro?.phase === 'recording' && before.macro.keys.length === 0 && key === 'w') sweep = 'warning';
     if (repair.sweepAfterDelete && !before.pending && buffer.pending === 'd') sweep = 'warning';
     if (solved) sweep = 'idle';
     await tick();
@@ -132,7 +145,7 @@
 <section aria-label={editingChapters[chapter].arena}>
   <header><h2>{repair.prompt}</h2><span>{index + 1} / {encounters.length}</span></header>
   <div class="yard">
-    <canvas bind:this={canvas} width="320" height="144" aria-label="문양을 두른 목각 인형과 검사"></canvas>
+    <canvas bind:this={canvas} width="320" height="144" aria-label={buffer.macro ? "성문 앞에서 두 겹 갑옷의 수문장과 마주 선 검사" : "문양을 두른 목각 인형과 검사"}></canvas>
     <div class="buffer" role="group" aria-label="갑옷의 Vim 편집창">
       <div class="viewport" bind:this={viewport}>
         {#each buffer.lines as line, r}
@@ -155,6 +168,13 @@
   </div>
   <footer>
     <div class="goal"><span>목표 문양</span><pre>{#each repair.goal.join('\n') as letter}<span class:space={chapter === 3 && letter === ' '}>{letter}</span>{/each}</pre>{#if chapter === 3 && repair.goal.some(line => line.includes(' '))}<small>· 공백</small>{/if}</div>
+    {#if buffer.macro}
+      <div class="register" role="group" aria-label="매크로 슬롯 a">
+        <span>슬롯 a</span><small>{buffer.macro.phase === 'recording' ? '● 기록 중' : playing ? '▶ 재생 중' : '기록'}</small>
+        <code>{#each buffer.macro.keys as key, i}<span class:active={playing && i === buffer.macro.index}>{key.length === 1 ? key : '〈' + key + '〉'}</span>{:else}비어 있음{/each}</code>
+        <small>갑옷 {opened} / {repair.goal.length}</small>
+      </div>
+    {/if}
     {#if chapter === 4}
       <div class="register" role="group" aria-label="복사칸"><span>복사칸</span>
         {#if buffer.register}<small>{buffer.register.kind === 'line' ? '줄' : '글자'}</small><pre>{buffer.register.text}</pre>
@@ -169,6 +189,12 @@
       {:else if chapter === 5 && repair.guide[guideStep] === '.'}점(.)으로 방금 한 변경을 이 위치에 반복해라.
       {:else if sweep === 'warning'}갑옷이 머리 높이로 휘두른다! ↓로 숙여라.
       {:else if sweep === 'hit'}피격! 검은 그대로다. 다음 휘두르기를 피해라.
+      {:else if playing}기록한 키가 둘째 갑옷에서 차례로 실행된다.
+      {:else if buffer.macro?.phase === 'choose-record'}a를 눌러 기록할 슬롯을 열어라.
+      {:else if buffer.macro?.phase === 'choose-play'}a를 눌러 이 위치에서 연속기를 재생해라.
+      {:else if buffer.macro?.phase === 'recording'}약점 x를 베고 다음 줄 첫 칸에 선 뒤 q로 기록을 마쳐라.
+      {:else if buffer.macro && opened === repair.goal.length}둘째 갑옷의 변경을 u로 되돌리고 기록한 연속기로 마무리해라.
+      {:else if buffer.macro?.keys.length && guideStep >= 0}@a로 기록한 연속기를 펼쳐라.
       {:else if buffer.pending === 'y'}y를 한 번 더 누르면 현재 줄이 복사칸에 담긴다.
       {:else if buffer.mode === 'VISUAL'}밑줄을 따라 복사할 글자를 고르고 y로 담아라.
       {:else if buffer.pending}{buffer.pending} 입력됨 · {buffer.pending.endsWith('i') ? '안쪽 대상을 골라라.' : '검이 닿을 범위를 골라라.'}
@@ -188,7 +214,7 @@
       {#if hintVisible}
         <div class="keys" role="group" aria-label="추천 키 순서">
           {#each repair.guide as key, i}
-            <button disabled={waitingForDodge} class:done={chapter >= 3 && i < guideStep} aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
+            <button disabled={waitingForDodge || playing} class:done={chapter >= 3 && i < guideStep} aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
               input(key);
               if (event.detail > 0) event.currentTarget.blur();
             }}>{key === 'Escape' ? 'Esc' : key}</button>
@@ -228,6 +254,8 @@
   .selected { background: #415c4c; text-decoration: underline 2px #ffce80; }
   .selected.cursor { color: #080c0b; background: #ecedda; }
   .register { margin-top: 8px; min-width: 0; }
+  .register code { max-width: 100%; padding: 4px 8px; overflow-wrap: anywhere; color: #ffce80; background: #121d1d; font: 16px 'D2Coding', monospace; }
+  .register .active { color: #18251d; background: #ffce80; }
   .register pre { max-width: 100%; overflow: auto; }
   .crack { border-bottom: 2px solid #ffce80; }
   .crit { position: absolute; left: 70%; bottom: 21%; color: #ffce80; text-shadow: 2px 2px #262919; }

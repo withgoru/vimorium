@@ -13,6 +13,15 @@ const dummy = [
   '...114411....', '..11111111...',
 ];
 
+const gatekeeper = [
+  '.33..........33.', '.133..1111..331.', '..133122221331..',
+  '...1222222221...', '...1233443321...', '....12222221....',
+  '..111333333111..', '.12221222212221.', '1223313333133221',
+  '1221212222121221', '.12121333312121.', '.11112222221111.',
+  '..311222222113..', '....11111111....', '....12211221....',
+  '...12221.12221..', '..111111.111111.',
+];
+
 function paintSprite(ctx: CanvasRenderingContext2D, pixels: string[], palette: string[], x: number, y: number) {
   pixels.forEach((row, j) => {
     Array.from(row).forEach((tile, i) => {
@@ -27,7 +36,7 @@ const trainingLocks = encounters.map(encounter => encounter.steps.length);
 
 export function drawTrainingYard(
   canvas: HTMLCanvasElement, encounterIndex: number, openedLocks: number,
-  phase: CombatPhase, progress: number, sweep: SweepState, locks: readonly number[] = trainingLocks, swordRaised = false,
+  phase: CombatPhase, progress: number, sweep: SweepState, locks: readonly number[] = trainingLocks, swordRaised = false, boss = false,
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -65,6 +74,14 @@ export function drawTrainingYard(
     }
   }
 
+  if (boss) {
+    for (const pillar of [191, 293]) {
+      block(pillar, 37, 13, 79, '#495450');
+      for (let y = 41; y < 113; y += 10) block(pillar, y, 13, 2, '#758174');
+    }
+    block(186, 34, 126, 8, '#374440');
+    block(182, 31, 134, 4, '#a89c73');
+  }
   block(0, 96, 320, 4, '#495e4e');
   for (let x = 5 - camera % 30; x < 320; x += 30) block(x, 91, 4, 23, '#465a4d');
   block(0, 113, 320, 3, '#a1a282');
@@ -105,7 +122,8 @@ export function drawTrainingYard(
 
   ctx.restore();
 
-  const wood = ['#392f29', '#b78856', '#d4ac79', '#815e44'];
+  const foe = boss ? gatekeeper : dummy;
+  const palette = boss ? ['#292c39', '#566479', '#c69767', '#ffc878'] : ['#392f29', '#b78856', '#d4ac79', '#815e44'];
   locks.forEach((lockCount, index) => {
     const x = 233 + index * 256 - camera;
     if (x < -28 || x >= canvas.width) return;
@@ -113,14 +131,14 @@ export function drawTrainingYard(
       (phase === 'advance' || phase === 'complete' || (phase === 'strike' && progress >= 0.2)));
     block(x, 113, 28, 2, '#4a5549');
     if (shattered) {
-      paintSprite(ctx, dummy.slice(0, 4), wood, x + 12, 106);
-      paintSprite(ctx, dummy.slice(9), wood, x - 3, 104);
+      paintSprite(ctx, foe.slice(0, 4), palette, x + 12, 106);
+      paintSprite(ctx, foe.slice(-5), palette, x - 3, 104);
       block(x + 4, 110, 4, 2, '#b78856');
       return;
     }
     const attacking = index === encounterIndex && sweep !== 'idle';
     const windup = attacking && sweep === 'warning';
-    paintSprite(ctx, dummy, wood, x, windup ? 88 : 86);
+    paintSprite(ctx, foe, palette, x, 114 - foe.length * 2 + (windup ? 2 : 0));
     if (attacking) {
       if (windup) {
         // Raised staff and dashed guide show the path before the blow.

@@ -4,6 +4,8 @@ import { comparePosition, putAfter, readCharacters, type Register } from './regi
 import { findNext } from './search.ts';
 import { cutTarget, type PendingOperator } from './operator.ts';
 
+import type { Macro } from './macro.ts';
+
 interface Snapshot {
   lines: readonly string[];
   cursor: Cursor;
@@ -15,6 +17,7 @@ export interface Change {
 }
 
 export interface Inscription extends Snapshot {
+  macro?: Macro;
   mode: 'NORMAL' | 'INSERT' | 'VISUAL' | 'SEARCH';
   query: string;
   lastSearch: string;
