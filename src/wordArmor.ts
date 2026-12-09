@@ -1,19 +1,51 @@
-import type { WordMotion } from './vim/wordMotion';
+import type { Cursor, Motion } from './vim/wordMotion';
 
-const targets = [
-  { key: 'w', hint: '다음 단어의 첫 글자' },
-  { key: 'b', hint: '앞 단어의 첫 글자' },
-  { key: 'e', hint: '현재 단어의 끝 글자' },
-] as const satisfies ReadonlyArray<{ key: WordMotion; hint: string }>;
+interface Encounter {
+  mission: string;
+  lines: string[];
+  start: Cursor;
+  steps: { key: Motion; row: number; column: number }[];
+}
 
-export const encounters = [
-  { inscription: 'iron fang', startColumn: 1, locks: [6, 1, 4] },
-  { inscription: 'enchanted fang', startColumn: 1, locks: [11, 1, 9] },
-].map(({ inscription, startColumn, locks }) => ({
-  inscription,
-  startColumn,
-  steps: targets.map((target, index) => ({ ...target, column: locks[index] })),
-}));
+export const hints: Record<Motion, string> = {
+  w: '다음 단어의 첫 글자', b: '앞 단어의 첫 글자', e: '현재 단어의 끝 글자',
+  h: '왼쪽 한 칸', l: '오른쪽 한 칸', j: '아래 줄', k: '위 줄',
+  '0': '줄의 첫 글자', '$': '줄의 끝 글자',
+};
+
+function wordArmor(line: string, nextWord: number, wordEnd: number): Encounter {
+  return {
+    mission: '갑옷의 잠금쇠 세 개를 풀어라',
+    lines: [line], start: { row: 1, column: 1 },
+    steps: [
+      { key: 'w', row: 1, column: nextWord },
+      { key: 'b', row: 1, column: 1 },
+      { key: 'e', row: 1, column: wordEnd },
+    ],
+  };
+}
+
+export const encounters: Encounter[] = [
+  wordArmor('iron fang', 6, 4),
+  wordArmor('enchanted fang', 11, 9),
+  {
+    mission: '두 줄의 표적을 한 칸씩 겨눠라',
+    lines: ['rune', 'bow'], start: { row: 1, column: 2 },
+    steps: [
+      { key: 'h', row: 1, column: 1 }, { key: 'j', row: 2, column: 1 },
+      { key: 'l', row: 2, column: 2 }, { key: 'k', row: 1, column: 2 },
+    ],
+  },
+  {
+    mission: '단어와 줄의 경계를 따라 마지막 갑옷을 열어라',
+    lines: ['iron fang', 'ash'], start: { row: 1, column: 1 },
+    steps: [
+      { key: 'w', row: 1, column: 6 }, { key: 'l', row: 1, column: 7 },
+      { key: 'j', row: 2, column: 3 }, { key: '0', row: 2, column: 1 },
+      { key: '$', row: 2, column: 3 }, { key: 'k', row: 1, column: 9 },
+    ],
+  },
+];
 
 export type CombatPhase = 'aim' | 'strike' | 'advance' | 'complete';
 export type SweepState = 'idle' | 'warning' | 'dodged' | 'hit';
