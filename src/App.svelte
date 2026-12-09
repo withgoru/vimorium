@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ModeTraining from './ModeTraining.svelte';
   import { drawTrainingYard } from './trainingYard';
   import { moveCursor, type Cursor } from './vim/wordMotion';
 
@@ -17,9 +18,10 @@
   let startedAt = 0;
   onMount(() => { startedAt = performance.now(); });
 
+  let modeTraining = $state(false);
   let encounterIndex = $state(0);
   let encounter = $derived(encounters[encounterIndex]);
-  let canvas: HTMLCanvasElement;
+  let canvas = $state<HTMLCanvasElement>();
   let cursor = $state<Cursor>(encounters[0].start);
   let completed = $state(0);
   let mistakes = $state(0);
@@ -30,7 +32,9 @@
   let askingPrediction = $derived(playtest && encounterIndex === 1 && prediction === null);
   let next = $derived(phase === 'aim' && !askingPrediction ? encounter.steps.at(completed) : undefined);
 
-  $effect(() => drawTrainingYard(canvas, encounterIndex, completed, phase, progress, sweep));
+  $effect(() => {
+    if (!modeTraining && canvas) drawTrainingYard(canvas, encounterIndex, completed, phase, progress, sweep);
+  });
 
   // The first dummy teaches a head-height sweep. A hit retries the dodge
   // where it happened, so the player can still see the pending Vim motion.
@@ -125,8 +129,11 @@
 <main>
   <header>
     <h1>Vimorium</h1>
-    <span>제1장 · 검 끝을 놓는 법</span>
+    <span>{modeTraining ? '독립 수련 · 네 가지 자세' : '제1장 · 검 끝을 놓는 법'}</span>
   </header>
+  {#if modeTraining}
+    <ModeTraining />
+  {:else}
   <section aria-labelledby="mission">
     <div class="objective">
       <h2 id="mission">{encounter.mission}</h2>
@@ -187,6 +194,9 @@
       {#if !playtest && phase === 'complete' && encounterIndex === 1}
         <button class="continue" type="button" onclick={() => phase = 'advance'}>줄 이동 수련 시작</button>
       {/if}
+      {#if !playtest && phase === 'complete' && encounterIndex === encounters.length - 1}
+        <button class="continue" type="button" onclick={() => modeTraining = true}>네 가지 자세 수련 시작</button>
+      {/if}
       {#if sweep === 'warning'}
         <button class="dodge" type="button" aria-label="아래로 회피" onclick={() => dodge('회피 버튼')}>↓ 회피</button>
       {/if}
@@ -199,6 +209,7 @@
       <p>회피 {dodgeInput} · 피격 {missedSweeps}회</p>
       <p>힌트 전 예측 {prediction ? `${prediction}열 (${encounter.lines[0][prediction - 1] === ' ' ? '공백' : encounter.lines[0][prediction - 1]})` : '모르겠어요'}</p>
     </section>
+  {/if}
   {/if}
 </main>
 
