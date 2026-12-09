@@ -1,8 +1,8 @@
 <script lang="ts">
   import { drawTrainingYard } from './trainingYard';
-  import { moveWord } from './vim/wordMotion';
+  import { moveCursor, type Cursor } from './vim/wordMotion';
 
-  import { encounters, type CombatPhase, type SweepState } from './wordArmor';
+  import { encounters, hints, type CombatPhase, type SweepState } from './wordArmor';
   import { prefersReducedMotion } from 'svelte/motion';
   import { onMount } from 'svelte';
 
@@ -20,7 +20,7 @@
   let encounterIndex = $state(0);
   let encounter = $derived(encounters[encounterIndex]);
   let canvas: HTMLCanvasElement;
-  let column = $state(encounters[0].startColumn);
+  let cursor = $state<Cursor>(encounters[0].start);
   let completed = $state(0);
   let mistakes = $state(0);
   let phase = $state<CombatPhase>('aim');
@@ -72,11 +72,11 @@
       progress = 0;
       if (activePhase === 'advance') {
         encounterIndex++;
-        column = encounters[encounterIndex].startColumn;
+        cursor = encounters[encounterIndex].start;
         completed = 0;
         phase = 'aim';
       } else {
-        phase = encounterIndex + 1 < encounters.length ? 'advance' : 'complete';
+        phase = encounterIndex === 1 || encounterIndex + 1 === encounters.length ? 'complete' : 'advance';
       }
     }
     return () => cancelAnimationFrame(frame);
@@ -89,9 +89,9 @@
       mistakes++;
       return;
     }
-    const landing = moveWord(encounter.inscription, column, next.key);
-    if (landing !== next.column) return;
-    column = landing;
+    const landing = moveCursor(encounter.lines, cursor, next.key);
+    if (landing.row !== next.row || landing.column !== next.column) return;
+    cursor = landing;
     completed++;
     mistakes = 0;
     if (encounterIndex === 0 && completed === 1) {
@@ -129,7 +129,7 @@
   </header>
   <section aria-labelledby="mission">
     <div class="objective">
-      <h2 id="mission">갑옷의 잠금쇠 세 개를 풀어라</h2>
+      <h2 id="mission">{encounter.mission}</h2>
       <span aria-label={`해제한 잠금쇠 ${completed}개, 총 ${encounter.steps.length}개`}>{completed} / {encounter.steps.length}</span>
     </div>
     <div class="yard">
@@ -138,12 +138,14 @@
       {#if phase !== 'advance'}
       <div class="buffer" class:predicting={askingPrediction} role="group" aria-label="목각 인형의 Vim 편집창">
         {#if askingPrediction}
-          <div class="line choices" role="group" aria-label="예상 도착 칸">{#each encounter.inscription as letter, i}<button type="button" class:cursor={i + 1 === column} aria-label={`${i + 1}열 ${letter === ' ' ? '공백' : letter}`} onclick={() => prediction = i + 1}>{letter}</button>{/each}</div>
+          <div class="line choices" role="group" aria-label="예상 도착 칸">{#each encounter.lines[0] as letter, i}<button type="button" class:cursor={i + 1 === cursor.column} aria-label={`${i + 1}열 ${letter === ' ' ? '공백' : letter}`} onclick={() => prediction = i + 1}>{letter}</button>{/each}</div>
         {:else}
-          <div class="line">{#each encounter.inscription as letter, i}<span class:cursor={i + 1 === column} class:target={i + 1 === next?.column}>{letter}</span>{/each}</div>
+        {#each encounter.lines as line, row}
+          <div class="line">{#each line as letter, i}<span class:cursor={row + 1 === cursor.row && i + 1 === cursor.column} class:target={row + 1 === next?.row && i + 1 === next?.column}>{letter}</span>{/each}</div>
+        {/each}
         {/if}
         <div class="empty" aria-hidden="true">~</div>
-        <div class="modeline"><span>NORMAL</span><span>1,{column}</span></div>
+        <div class="modeline"><span>NORMAL</span><span>{cursor.row},{cursor.column}</span></div>
       </div>
       {/if}
       {#if phase === 'strike'}<b class="crit">CRIT!</b>{/if}
@@ -158,13 +160,15 @@
           피격! 같은 위치에서 다시 피할 수 있어.
         {:else if next}
           {#if sweep === 'dodged'}회피 성공 · {/if}
-          {#if mistakes}다시 시도 · {/if}{next.hint} <strong>{encounter.inscription[next.column - 1]}</strong>를 겨눠
+          {#if mistakes}다시 시도 · {/if}{hints[next.key]} <strong>{encounter.lines[next.row - 1][next.column - 1]}</strong>를 겨눠
         {:else if phase === 'strike'}
           결정타! 갑옷이 갈라졌다.
         {:else if phase === 'advance'}
           다음 인형으로 전진 중…
-        {:else}
+        {:else if encounterIndex === 1}
           두 인형 격파 · 단어 갑옷 수련 완료!
+        {:else}
+          제1장 완료 · 마지막 갑옷이 열렸다!
         {/if}
       </p>
       {#if askingPrediction}
@@ -180,6 +184,9 @@
         {/each}
       </div>
       {/if}
+      {#if !playtest && phase === 'complete' && encounterIndex === 1}
+        <button class="continue" type="button" onclick={() => phase = 'advance'}>줄 이동 수련 시작</button>
+      {/if}
       {#if sweep === 'warning'}
         <button class="dodge" type="button" aria-label="아래로 회피" onclick={() => dodge('회피 버튼')}>↓ 회피</button>
       {/if}
@@ -190,7 +197,7 @@
       <h2>이번 플레이 기록</h2>
       <p>첫 입력 {firstInput} · 첫 잠금쇠까지 {firstLockSeconds}초 · 첫 결정타 {firstStrike ? '성공' : '미도달'}</p>
       <p>회피 {dodgeInput} · 피격 {missedSweeps}회</p>
-      <p>힌트 전 예측 {prediction ? `${prediction}열 (${encounter.inscription[prediction - 1] === ' ' ? '공백' : encounter.inscription[prediction - 1]})` : '모르겠어요'}</p>
+      <p>힌트 전 예측 {prediction ? `${prediction}열 (${encounter.lines[0][prediction - 1] === ' ' ? '공백' : encounter.lines[0][prediction - 1]})` : '모르겠어요'}</p>
     </section>
   {/if}
 </main>
@@ -237,9 +244,10 @@
   .empty { padding: 0 8px; color: #899bb8; }
   .modeline { background: #36433d; padding: 2px 6px; font-size: 12px; }
   footer { padding: 14px 12px 20px; text-align: center; border-top: 2px solid #506458; }
+  .continue { margin: 12px auto 0; padding-inline: 14px; font: inherit; }
   .dodge { margin: 10px auto 0; background: #ffce80; color: #202e2e; }
   p { margin: 0 0 12px; font-size: 15px; }
-  .keys { display: flex; gap: 8px; justify-content: center; }
+  .keys { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   button { display: grid; place-items: center; min-width: 44px; height: 44px; border: 2px solid #80917b; border-bottom-width: 5px; background: #34473e; color: inherit; font: 20px 'D2Coding', monospace; cursor: pointer; }
   button:disabled { cursor: default; }
   button:focus-visible { outline: 2px solid #ffce80; outline-offset: 2px; }

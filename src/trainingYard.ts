@@ -52,7 +52,7 @@ export function drawTrainingYard(
 
   // Bamboo leaves cluster around the joints of each stalk.
   for (const stalk of [3, 11, 22, 32, 116, 123, 137, 150, 164, 284, 297, 312]) {
-    const x = (stalk - Math.floor(camera / 2) + 320) % 320;
+    const x = (stalk - (Math.floor(camera / 2) % 320) + 320) % 320;
     const top = (stalk * 7) % 41;
     block(x, top, 2, 110 - top, '#485f52');
     for (let y = top + 6; y < 100; y += 16) {
@@ -129,9 +129,10 @@ export function drawTrainingYard(
     }
     const firstLock = index === encounterIndex ? openedLocks : 0;
     for (let lock = firstLock; lock < dummyEncounter.steps.length; lock++) {
-      const lockY = windup ? 102 : 100;
-      block(x + 7 + lock * 4, lockY, 3, 4, '#51392a');
-      block(x + 7 + lock * 4, lockY, 2, 2, '#ffce80');
+      const lockY = (windup ? 102 : 100) + 4 * Math.floor(lock / 3);
+      const lockX = x + 7 + (lock % 3) * 4;
+      block(lockX, lockY, 3, 4, '#51392a');
+      block(lockX, lockY, 2, 2, '#ffce80');
     }
   });
 }
