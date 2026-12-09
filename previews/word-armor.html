@@ -1,0 +1,97 @@
+<section id="word-armor" lang="ko" aria-label="Vimorium 단어 갑옷 수련">
+  <header><strong>VIMORIUM</strong><span>제1장 · 검 끝을 놓는 법</span></header>
+  <div class="mission">갑옷의 잠금쇠 세 개를 풀어라 <b class="count">0 / 3</b></div>
+  <div class="scene">
+    <canvas width="240" height="78" role="img" aria-label="대나무 수련장 왼쪽에 검사, 오른쪽에 나무 갑옷을 두른 인형"></canvas>
+    <div class="buffer" role="group" aria-label="인형의 Vim 편집창">
+      <div class="runes" aria-label="갑옷 문양 iron fang"></div>
+      <div class="empty" aria-hidden="true">~</div>
+      <div class="modeline"><span>NORMAL</span><span class="location">1,1</span></div>
+    </div>
+    <b class="crit" hidden>CRIT!</b>
+  </div>
+  <footer><div class="status" aria-live="polite"></div>
+    <div class="keys" aria-label="수련 입력"><button type="button">w</button><button type="button">b</button><button type="button">e</button></div>
+  </footer>
+</section>
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;700&family=Grandiflora+One&display=swap");
+@font-face {
+  font-family: "D2Coding";
+  src: local("D2Coding"), local("D2Coding Regular"), url("https://cdn.jsdelivr.net/gh/naver/d2-coding-font@VER1.4.0/fonts/ttf/D2Coding-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+#word-armor{--ink:#152424;--bone:#e9efcc;--leaf:#b8dc84;--gold:#ffcc77;background:var(--ink);color:var(--bone);--ui-font:"Google Sans Code","Grandiflora One",serif;--vim-font:"D2Coding",ui-monospace,monospace;font-family:var(--ui-font);overflow:hidden}
+#word-armor header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;padding:12px 16px;color:var(--bone);border-bottom:2px solid #587264}
+#word-armor header strong{letter-spacing:.16em;color:var(--leaf)}
+#word-armor header span{font-size:13px}
+#word-armor .mission{padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px}
+#word-armor .count{white-space:nowrap;color:var(--gold)}
+#word-armor .scene{position:relative;background:#273d3c;padding-top:42px}
+#word-armor canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+#word-armor .buffer{position:absolute;right:2%;width:36%;top:8px;box-sizing:border-box;background:#080909;color:#eee;border:2px solid #6d8474;font:clamp(16px,3.2vw,24px)/1.1 var(--vim-font)}
+#word-armor .buffer:after{content:"";position:absolute;left:50%;bottom:-7px;border-top:6px solid #6d8474;border-left:6px solid transparent;border-right:6px solid transparent}
+#word-armor .buffer{min-width:128px}
+#word-armor .runes{display:flex;padding:4px 6px}
+#word-armor .empty{padding:0 6px;color:#89a4dd;font-size:14px}
+#word-armor .modeline{display:flex;justify-content:space-between;padding:2px 5px;background:#303434;color:#e2e9de;font:12px/1.15 var(--vim-font)}
+#word-armor .runes span{display:inline-block;width:.74em;text-align:center;position:relative}
+#word-armor .at{background:#e2e9de;color:#080909;animation:vimorium-cursor 1.25s step-end infinite}
+@keyframes vimorium-cursor{65%{background:transparent;color:#eee}}
+@media(prefers-reduced-motion:reduce){#word-armor .at{animation:none}}
+#word-armor .mark:after{content:"";position:absolute;bottom:-4px;left:10%;width:80%;border-bottom:3px solid var(--gold)}
+#word-armor .crit{position:absolute;right:8%;bottom:18%;transform:rotate(-8deg);color:var(--gold);text-shadow:2px 2px var(--ink);font:bold clamp(20px,5vw,36px)/1 var(--ui-font)}
+#word-armor footer{padding:10px 12px 16px;text-align:center}
+#word-armor .status{font-size:14px;margin-bottom:10px}
+#word-armor .keys{display:flex;justify-content:center;gap:10px}
+#word-armor button{font:400 20px var(--vim-font);min-width:46px;min-height:44px;background:#364d46;color:var(--bone);border:2px solid #758e79;border-bottom-width:5px;cursor:pointer}
+#word-armor button.next{background:var(--leaf);color:var(--ink);border-color:#819f66}
+#word-armor button.done{background:var(--ink);color:#a6b5a3;border-bottom-width:2px}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('word-armor');
+const canvas=root.querySelector('canvas'), ctx=canvas.getContext('2d');
+const runes=root.querySelector('.runes'), status=root.querySelector('.status');
+const buttons=[...root.querySelectorAll('button')], keys=['w','b','e'], positions=[0,5,0,3];
+const hints=['첫 잠금쇠 · 다음 단어의 첫 글자 f를 겨눠','둘째 잠금쇠 · 앞 단어의 첫 글자 i로 돌아가','마지막 잠금쇠 · 같은 단어의 끝 글자 n을 겨눠','잠금 해제 · 갑옷이 갈라지고 길이 열렸다'];
+for(const letter of 'iron fang'){const s=document.createElement('span');s.textContent=letter;runes.append(s)}
+const knight=['...1111.....','..122221....','.12222221...','..133441....','...3441.....','..155511....','.15555531...','155255133...','..15551.....','..112211....','..12..21....','.111..111...'];
+const dummy=['....11111....','...1222221...','...1331331...','....12221....','..11133111...','.1222222221..','121333331221.','121233321121.','.1123332111..','...122221....','....1441.....','....1441.....','...114411....','..11111111...'];
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+function sprite(map,x,y,colors,scale){map.forEach((row,j)=>[...row].forEach((v,i)=>{if(v!=='.')rect(x+i*scale,y+j*scale,scale,scale,colors[v])}))}
+let step=0;
+function draw(){
+ rect(0,0,240,78,'#273d3c');
+ for(let i=0;i<28;i++){const x=(i*37)%240,t=(i*13)%21; rect(x,t,2,67-t,'#344d48');for(let y=t;y<64;y+=12){rect(x-1,y,4,1,'#40594f');rect(x+2,y-3,4,2,'#40594f');rect(x+5,y-5,3,2,'#40594f')}}
+ for(let i=0;i<6;i++){rect(i*48,12,3,52,'#486055');rect(i*48+3,12,2,52,'#34483f')}
+ rect(0,10,240,3,'#50695c');rect(0,13,240,2,'#1d3030');rect(0,62,240,3,'#a4b28b');rect(0,65,240,13,'#596c5a');rect(0,72,240,1,'#344a41');
+ for(let x=5;x<240;x+=31){rect(x,65,1,7,'#394e44');rect(x+16,73,1,5,'#394e44')}
+ const x=step===3?68:34;
+ rect(x-2,61,27,2,'#34463f');
+ sprite(knight,x,38,['','#19292b','#648686','#d2b688','#fff0c6','#799f72'],2);
+ for(let i=0;i<9;i++){rect(x+16+i*2,55-i,3,1,'#dfedc2');rect(x+16+i*2,56-i,3,1,'#8aa69b')}
+ rect(x+16,52,2,7,'#ecbc70');
+ const wood=['','#342e29','#ab7952','#d2a576','#866143'];
+ if(step<3){
+   sprite(dummy,178,34,wood,2);
+   for(let i=step;i<3;i++){rect(185+i*4,48,3,4,'#493329');rect(185+i*4,48,2,2,'#ffcd80')}
+ }
+ else{sprite(dummy.slice(0,4),203,54,wood,1);sprite(dummy.slice(9),184,52,wood,2);for(const [a,b] of [[183,56],[200,58],[174,60],[196,52]])rect(a,b,4,2,'#cea070')}
+}
+function render(){
+ draw();[...runes.children].forEach((s,i)=>{s.classList.toggle('at',i===positions[step]);s.classList.toggle('mark',i===positions[step+1])});
+ root.querySelector('.count').textContent=step+' / 3';
+ root.querySelector('.location').textContent='1,'+(positions[step]+1);
+ buttons.forEach((b,i)=>{b.classList.toggle('next',i===step);b.classList.toggle('done',i<step);b.disabled=step===3});
+ root.querySelector('.crit').hidden=step!==3;status.textContent=hints[step]
+}
+function restore(value){let s=value?.privateContent?.locksOpened;step=Number.isInteger(s)&&s>=0&&s<=3?s:0;render()}
+function input(k){if(step===3)return;if(k!==keys[step]){status.textContent=hints[step]+' · '+keys[step]+' 키를 눌러 봐';return}step++;render();window.openai?.setWidgetState?.({modelContent:null,privateContent:{locksOpened:step}})?.catch(()=>{})}
+buttons.forEach((b,i)=>b.addEventListener('click',()=>input(keys[i])));
+document.addEventListener('keydown',e=>{if(!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&keys.includes(e.key)){e.preventDefault();input(e.key)}});
+restore(window.openai?.widgetState);
+window.addEventListener('openai:set_globals',e=>{const g=e.detail?.globals;if(g&&'widgetState' in g)restore(g.widgetState)});
+})();
+</script>
