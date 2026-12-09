@@ -21,7 +21,7 @@ function paintSprite(ctx: CanvasRenderingContext2D, pixels: string[], palette: s
   });
 }
 
-export function drawTrainingYard(canvas: HTMLCanvasElement) {
+export function drawTrainingYard(canvas: HTMLCanvasElement, openedLocks: number) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const block = (x: number, y: number, width: number, height: number, color: string) => {
@@ -76,7 +76,7 @@ export function drawTrainingYard(canvas: HTMLCanvasElement) {
 
   block(233, 113, 28, 2, '#4a5549');
   paintSprite(ctx, dummy, ['#392f29', '#b78856', '#d4ac79', '#815e44'], 233, 86);
-  for (let lock = 0; lock < 3; lock++) {
+  for (let lock = openedLocks; lock < 3; lock++) {
     block(240 + lock * 4, 100, 3, 4, '#51392a');
     block(240 + lock * 4, 100, 2, 2, '#ffce80');
   }
