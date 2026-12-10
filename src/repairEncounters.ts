@@ -11,6 +11,9 @@ export interface Repair {
   crack?: number;
   delayHint?: boolean;
   sweepAfterDelete?: boolean;
+  recordSweep?: boolean;
+  boss?: '중간보스' | '최종보스';
+  techniques?: readonly Technique[];
 }
 
 export const repairs: Repair[] = [
@@ -92,22 +95,52 @@ export const searchEncounters: Repair[] = [
     guide: ['/', 'r', 'u', 's', 't', 'Enter', 'c', 'i', 'w', 'i', 'r', 'o', 'n', 'Escape', 'n', '.'] },
 ];
 
-export const finalBoss: Repair = {
+export const macroGuardian: Repair = {
+  boss: '중간보스', recordSweep: true,
   prompt: '첫 갑옷을 베는 연속기를 기록해 마지막 갑옷을 깨라',
   hint: '슬롯 a에 첫 균열을 베고 둘째 줄 첫 칸에 서는 과정까지 기록해. 휘두르기는 아래로 피하고, 기록을 닫은 뒤 둘째 줄에서 재생해.',
   start: { ...openInscription(['iron xfang', 'old xgate']), macro: emptyMacro() },
   goal: ['iron fang', 'old gate'], guide: [...'qawxj0q@a'],
 };
 
+export type Technique = '선택 복사' | '붙여넣기' | '검색' | '다음 일치' | '변경 반복';
+
+export function techniqueUsed(before: Inscription, key: string, after: Inscription): Technique | undefined {
+  if (before.mode === 'VISUAL' && key === 'y' && after.register) return '선택 복사';
+  if (before.mode === 'SEARCH' && key === 'Enter' && !after.message) return '검색';
+  if (before.mode !== 'NORMAL' || before.pending || before.file?.command != null) return;
+  if ((key === 'p' || key === 'P') && after.lines !== before.lines) return '붙여넣기';
+  if (key === 'n' && after.cursor !== before.cursor && !after.message) return '다음 일치';
+  if (key === '.' && after.lines !== before.lines) return '변경 반복';
+}
+
+const gateArmor = ['ward:sun', 'iron xfang', 'iron xgate'];
+export const finalSeals: Repair[] = [
+  { boss: '최종보스', prompt: '봉인 1 · 태양 룬을 결계에 이식해라',
+    hint: '아래 gate를 ciw로 ward로 고쳐. 위 줄 첫 단어를 v와 e로 골라 복사한 뒤 아래 콜론 뒤에 붙여.',
+    start: openInscription(['sun ray', 'gate:']), goal: ['sun ray', 'ward:sun'],
+    techniques: ['선택 복사', '붙여넣기'], guide: [...'jciwward', 'Escape', ...'k0veyj$p'] },
+  { boss: '최종보스', prompt: '봉인 2 · 두 겹 갑옷의 녹을 철로 바꿔라',
+    hint: '첫 rust를 검색해 ciw로 iron을 새겨. n으로 다음 rust에 가서 점으로 변경을 반복해.',
+    start: openInscription(['ward:sun', 'rust xfang', 'rust xgate']), goal: gateArmor,
+    techniques: ['검색', '다음 일치', '변경 반복'], guide: [...'/rust', 'Enter', ...'ciwiron', 'Escape', ...'n.'] },
+  { boss: '최종보스', recordSweep: true, prompt: '봉인 3 · 균열을 연속기로 베고 성문을 봉인해라',
+    hint: 'j로 첫 갑옷에 서. qa로 기록하며 w로 약점을 겨누고 휘두르기를 피해. xj0까지 기록하고 다음 갑옷에서 재생한 뒤 :wq로 봉인을 저장하고 닫아.',
+    start: { ...openInscription(gateArmor), macro: emptyMacro(), file: { saved: gateArmor, command: null, closed: false } },
+    goal: ['ward:sun', 'iron fang', 'iron gate'], guide: [...'jqawxj0q@a:wq', 'Enter'] },
+];
+
 export const editingChapters = {
   2: { encounters: repairs, title: '문양을 고치는 법', arena: '문양 복원 전투', complete: '모든 문양을 복원했다!' },
   3: { encounters: rangeEncounters, title: '범위를 베는 법', arena: '범위 수련 전투', complete: '범위 수련을 마쳤다!' },
   4: { encounters: copyEncounters, title: '기술을 빼앗는 법', arena: '문양 복제 전투', complete: '방패 문양을 복제했다!' },
   5: { encounters: searchEncounters, title: '같은 약점을 꿰뚫는 법', arena: '저주 추적 전투', complete: '두 저주를 풀었다!' },
-  6: { encounters: [finalBoss], title: '나만의 연속기를 만드는 법', arena: '마지막 보스전', complete: '마지막 갑옷이 깨졌다. 수련장 밖의 길이 열렸다!' },
+  6: { encounters: [macroGuardian, ...finalSeals], title: '성문의 세 봉인', arena: '성문 결전', complete: '성문이 열렸다. Vimorium 수련을 마쳤다!' },
 } as const;
 
-export function restored(repair: Repair, state: Inscription): boolean {
+export function restored(repair: Repair, state: Inscription, used: ReadonlySet<Technique> = new Set()): boolean {
+  if (repair.techniques?.some(skill => !used.has(skill))) return false;
+  if (repair.start.file && !state.file?.closed) return false;
   if (repair.start.macro && (state.macro?.phase !== 'idle' || !state.macro.replayChangedText)) return false;
   return state.mode === 'NORMAL' && !state.pending && repair.goal.length === state.lines.length &&
     repair.goal.every((line, index) => line === state.lines[index]);

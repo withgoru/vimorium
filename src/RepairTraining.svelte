@@ -2,7 +2,7 @@
   import AdvanceButton from './AdvanceButton.svelte';
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { editingChapters, restored } from './repairEncounters';
+  import { editingChapters, restored, techniqueUsed, type Technique } from './repairEncounters';
   import { chapterSlates } from './chapterSlates';
   import ProblemHelp from './ProblemHelp.svelte';
   import { comparePosition } from './vim/register';
@@ -19,7 +19,8 @@
   let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
   let repair = $derived(encounters[index]);
   let buffer = $state(untrack(() => encounters[0].start));
-  let solved = $derived(restored(repair, buffer));
+  let used = $state<Set<Technique>>(new Set());
+  let solved = $derived(restored(repair, buffer, used));
   let hintVisible = $state(true);
   let canvas = $state<HTMLCanvasElement>();
   let viewport = $state<HTMLDivElement>();
@@ -29,7 +30,7 @@
   let solution = $derived.by(() => {
     const keys = [...repair.guide];
     if (repair.sweepAfterDelete) keys.splice(1, 0, '↓');
-    if (!isSlate && repair.start.macro) keys.splice(3, 0, '↓');
+    if (repair.recordSweep) keys.splice(keys.indexOf('q') + 3, 0, '↓');
     return keys;
   });
   let playing = $derived(buffer.macro?.phase === 'playing');
@@ -51,7 +52,7 @@
     for (let i = 0; i < repair.guide.length; i++) {
       const sameMacro = example.macro?.phase === buffer.macro?.phase &&
         (example.macro?.keys ?? []).join('\0') === (buffer.macro?.keys ?? []).join('\0');
-      if (sameMacro && example.anchor?.row === buffer.anchor?.row && example.anchor?.column === buffer.anchor?.column &&
+      if (example.file?.command === buffer.file?.command && sameMacro && example.anchor?.row === buffer.anchor?.row && example.anchor?.column === buffer.anchor?.column &&
           (chapter !== 4 || (example.register?.kind === buffer.register?.kind && example.register?.text === buffer.register?.text)) &&
           example.query === buffer.query &&
           (!example.lastSearch || example.lastSearch === buffer.lastSearch) &&
@@ -61,6 +62,7 @@
           example.cursor.column === buffer.cursor.column && example.lines.length === buffer.lines.length &&
           example.lines.every((line, row) => line === buffer.lines[row])) return i;
       example = combatKey(example, repair.guide[i]);
+      while (example.macro?.phase === 'playing') example = playMacroStep(example);
     }
     return -1;
   });
@@ -95,7 +97,7 @@
     if (!canvas) return;
     const surface = canvas;
     const encounter = index;
-    const boss = !!repair.start.macro;
+    const boss = repair.boss === '최종보스' ? 'sovereign' : !!repair.boss;
     if (!solved || prefersReducedMotion.current) {
       drawTrainingYard(surface, encounter, opened, solved ? 'complete' : 'aim', 0, sweep, locks, !!buffer.pending, boss);
       return;
@@ -113,6 +115,7 @@
   function open(next: number) {
     if (index !== next) hintVisible = !encounters[next].delayHint;
     sweep = 'idle';
+    used = new Set();
     index = next;
     buffer = encounters[next].start;
   }
@@ -121,7 +124,11 @@
     if (solved || playing || waitingForDodge) return;
     const before = buffer;
     buffer = combatKey(before, key);
-    if (!isSlate && before.macro?.phase === 'recording' && before.macro.keys.length === 0 && key === 'w') sweep = 'warning';
+    if (repair.techniques) {
+      const skill = techniqueUsed(before, key, buffer);
+      if (skill) used = new Set([...used, skill]);
+    }
+    if (repair.recordSweep && before.macro?.phase === 'recording' && before.macro.keys.length === 0 && key === 'w') sweep = 'warning';
     if (repair.sweepAfterDelete && !before.pending && buffer.pending === 'd') sweep = 'warning';
     if (solved) sweep = 'idle';
     await tick();
@@ -155,10 +162,10 @@
 <svelte:window onkeydown={keydown} />
 
 <section aria-label={isSlate ? '석판 연습' : editingChapters[chapter].arena}>
-  <header><h2>{repair.prompt}</h2><span>{isSlate ? '석판' : '전투'} {isSlate ? index + 1 : index - slates.length + 1} / {isSlate ? slates.length : encounters.length - slates.length}</span></header>
+  <header><h2>{repair.prompt}</h2><span>{repair.boss ?? (isSlate ? '석판' : '전투')} {isSlate ? index + 1 : index - slates.length + 1} / {isSlate ? slates.length : encounters.length - slates.length}</span></header>
   <div class="yard" class:practice={isSlate}>
     {#if !isSlate}
-    <canvas bind:this={canvas} width="320" height="144" aria-label={buffer.macro ? "성문 앞에서 두 겹 갑옷의 수문장과 마주 선 검사" : "문양을 두른 목각 인형과 검사"}></canvas>
+    <canvas bind:this={canvas} width="320" height="144" aria-label={repair.boss === "최종보스" ? "세 봉인을 두른 성문의 군주" : buffer.macro ? "성문 앞에서 두 겹 갑옷의 수문장과 마주 선 검사" : "문양을 두른 목각 인형과 검사"}></canvas>
     {/if}
     <div class="buffer" role="group" aria-label={isSlate ? "수련 석판" : "갑옷의 Vim 편집창"}>
       <div class="viewport" bind:this={viewport}>
@@ -172,7 +179,9 @@
           >{letter}</span>{/each}{#if r + 1 === buffer.cursor.row && buffer.cursor.column > line.length}<span class="cursor" class:selected={selected(r + 1, buffer.cursor.column)} class:insert={buffer.mode === 'INSERT'}> </span>{/if}</div>
         {/each}
       </div>
-      {#if buffer.mode === 'SEARCH'}
+      {#if buffer.file && buffer.file.command !== null}
+        <div class="modeline search" aria-label="명령줄">:{buffer.file.command}▏</div>
+      {:else if buffer.mode === 'SEARCH'}
         <div class="modeline search" role="group" aria-label="검색 입력"><span>/{buffer.query}<b aria-hidden="true">▏</b></span></div>
       {:else}
       <div class="modeline"><span>{buffer.mode}{buffer.pending ? ' · ' + buffer.pending + ' …' : ''}</span><span>{buffer.cursor.row},{buffer.cursor.column}</span></div>
@@ -182,6 +191,11 @@
   </div>
   <footer>
     <div class="goal"><span>목표 문양</span><pre>{#each repair.goal.join('\n') as letter}<span class:space={chapter === 3 && letter === ' '}>{letter}</span>{/each}</pre>{#if chapter === 3 && repair.goal.some(line => line.includes(' '))}<small>· 공백</small>{/if}</div>
+    {#if repair.techniques}
+      <ul class="techniques" aria-label="봉인 해제 조건">
+        {#each repair.techniques as skill}<li>{used.has(skill) ? '✓' : '□'} {skill}</li>{/each}
+      </ul>
+    {/if}
     {#if buffer.macro}
       <div class="register" role="group" aria-label="매크로 슬롯 a">
         <span>슬롯 a</span><small>{buffer.macro.phase === 'recording' ? '● 기록 중' : playing ? '▶ 재생 중' : '기록'}</small>
@@ -198,6 +212,8 @@
     <p aria-live="polite">
       {#if solved && isSlate}석판 수련 성공!
       {:else if solved}{index === encounters.length - 1 ? `제${chapter}장 완료 · ${editingChapters[chapter].complete}` : '결정타! 문양이 복원됐다.'}
+      {:else if buffer.file?.closed}봉인을 일찍 닫았어. 문양 초기화로 다시 도전해.
+      {:else if buffer.file && buffer.macro?.replayChangedText && !playing && opened === repair.goal.length}마지막 균열을 베었다! :wq와 Enter로 봉인 기록을 저장하고 닫아라.
       {:else if buffer.message}{buffer.message}
       {:else if buffer.mode === 'SEARCH'}찾을 글자를 입력하고 Enter로 검 끝을 옮겨라.
       {:else if chapter === 5 && repair.guide[guideStep] === 'n'}n으로 다음 줄의 같은 저주를 찾아라.
@@ -221,7 +237,7 @@
     </p>
     {#if solved}
       {#if index < encounters.length - 1}
-        <AdvanceButton label={isSlate ? (index + 1 === slates.length ? '전투 시작' : '다음 석판') : '다음 문양'} onclick={() => open(index + 1)} />
+        <AdvanceButton label={isSlate ? (index + 1 === slates.length ? '전투 시작' : '다음 석판') : repair.boss === '중간보스' ? '최종보스 도전' : repair.boss ? '다음 봉인' : '다음 문양'} onclick={() => open(index + 1)} />
       {:else}
         {#if onward}<AdvanceButton label={`제${chapter + 1}장 시작`} onclick={onward} />{/if}
         <AdvanceButton label={`제${chapter}장 다시 수련하기`} onclick={() => open(0)} shortcut={!onward} />
@@ -276,6 +292,7 @@
   .space::after { content: '·' / ''; position: absolute; left: 0; opacity: .65; }
   .selected { background: #415c4c; text-decoration: underline 2px #ffce80; }
   .selected.cursor { color: #080c0b; background: #ecedda; }
+  .techniques { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; list-style: none; padding: 0; color: #ffce80; }
   .register { margin-top: 8px; min-width: 0; }
   .register code { max-width: 100%; padding: 4px 8px; overflow-wrap: anywhere; color: #ffce80; background: #121d1d; font: 16px 'D2Coding', monospace; }
   .register .active { color: #18251d; background: #ffce80; }

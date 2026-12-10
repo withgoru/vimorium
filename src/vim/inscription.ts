@@ -18,6 +18,7 @@ export interface Change {
 
 export interface Inscription extends Snapshot {
   macro?: Macro;
+  file?: { saved: readonly string[]; command: string | null; closed: boolean };
   mode: 'NORMAL' | 'INSERT' | 'VISUAL' | 'SEARCH';
   query: string;
   lastSearch: string;
@@ -37,6 +38,26 @@ export function openInscription(lines: readonly string[], column = 1): Inscripti
 const motions = new Set<Motion>(['h', 'j', 'k', 'l', 'w', 'b', 'e', '0', '$']);
 
 export function editInscription(state: Inscription, key: string): Inscription {
+  if (state.file?.closed) return state;
+  const file = state.file;
+  if (file && file.command !== null) {
+    let command = file.command;
+    if (key === 'Escape') return { ...state, file: { ...file, command: null } };
+    if (key === 'Backspace') command = command.slice(0, -1);
+    else if (key.length === 1) command += key;
+    else if (key === 'Enter') {
+      const write = command === 'w' || command === 'wq';
+      const saved = write ? state.lines : file.saved;
+      const clean = saved.length === state.lines.length && saved.every((line, i) => line === state.lines[i]);
+      const closed = clean && (command === 'q' || command === 'wq');
+      const message = closed ? '봉인 기록을 닫았다.' : write ? '봉인을 저장했다.' :
+        command === 'q' ? '바뀐 문양을 먼저 저장해.' : '사용 가능한 명령은 :w, :q, :wq야.';
+      return { ...state, file: { saved, command: null, closed }, message };
+    } else return state;
+    return { ...state, file: { ...file, command } };
+  }
+  if (file && key === ':' && state.mode === 'NORMAL' && !state.pending)
+    return { ...state, file: { ...file, command: '' }, message: '' };
   if (state.mode === 'NORMAL' && !state.pending && key === '.') {
     const change = state.lastChange;
     if (!change) return state;
