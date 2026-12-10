@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { freshSlate, pressKey } from '../src/vim/slate.ts';
-import { lessons, metGoal } from '../src/modeLessons.ts';
+import { lessonHelp, lessons, metGoal } from '../src/modeLessons.ts';
 
 const apply = (keys, start = freshSlate()) => keys.reduce(pressKey, start);
 
@@ -30,12 +30,9 @@ test('Esc cancels a pending write and q refuses unsaved changes', () => {
 });
 
 test('all slates are solvable from the first letter of red gem', () => {
-  const solutions = { aim: ['w'], inscribe: ['i','w','Escape'], select: ['v','w','Escape'],
-    write: [':','w','Enter'], cancel: [':','w','Escape'], quit: [':','q','Enter'],
-    writeQuit: ['i','w','Escape',':','w','q','Enter'] };
   for (const lesson of lessons) {
     let slate = freshSlate();
-    const keys = lesson.guide ?? solutions[lesson.goal];
+    const keys = lessonHelp[lesson.goal].answer;
     for (const [i,key] of keys.entries()) {
       const next = pressKey(slate,key);
       assert.equal(metGoal(lesson.goal,slate,next,key),i === keys.length-1,lesson.goal);

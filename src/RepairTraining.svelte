@@ -3,6 +3,7 @@
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { editingChapters, restored } from './repairEncounters';
+  import ProblemHelp from './ProblemHelp.svelte';
   import { comparePosition } from './vim/register';
   import { combatKey, playMacroStep } from './vim/macro';
   import { drawTrainingYard } from './trainingYard';
@@ -21,6 +22,13 @@
   let viewport = $state<HTMLDivElement>();
   let locks = $derived(encounters.map(encounter => encounter.start.macro ? encounter.goal.length : 1));
   let opened = $derived(buffer.macro ? repair.goal.filter((line, row) => line === buffer.lines[row]).length : 0);
+  let helpOpen = $state(false);
+  let solution = $derived.by(() => {
+    const keys = [...repair.guide];
+    if (repair.sweepAfterDelete) keys.splice(1, 0, '↓');
+    if (repair.start.macro) keys.splice(3, 0, '↓');
+    return keys;
+  });
   let playing = $derived(buffer.macro?.phase === 'playing');
 
   let selection = $derived.by(() => {
@@ -62,7 +70,7 @@
 
   $effect(() => {
     const phase = sweep;
-    if (phase === 'idle') return;
+    if (phase === 'idle' || helpOpen) return;
     const timer = window.setTimeout(() => {
       sweep = phase === 'warning' ? 'hit' : phase === 'hit' ? 'warning' : 'idle';
     }, { warning: 2000, hit: 650, dodged: 550 }[phase]);
@@ -126,7 +134,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (solved || event.isComposing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (helpOpen || solved || event.isComposing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key;
     if (chapter >= 3 && key.startsWith('Arrow')) {
       event.preventDefault();
@@ -212,6 +220,10 @@
         <AdvanceButton label={`제${chapter}장 다시 수련하기`} onclick={() => open(0)} shortcut={!onward} />
       {/if}
     {:else}
+      {#if !playing}
+        <ProblemHelp bind:open={helpOpen} hint={waitingForDodge ? '↓로 몸을 숙이면 문양과 입력 도중의 명령이 그대로 남아. 회피 뒤 이어서 입력해.' : repair.hint}
+          answer={solution} origin="문양을 처음 열었을 때부터 누를 순서 · 다시 시작하려면 문양 초기화" />
+      {/if}
       {#if hintVisible}
         <div class="keys" role="group" aria-label="추천 키 순서">
           {#each repair.guide as key, i}

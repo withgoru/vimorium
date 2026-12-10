@@ -3,6 +3,7 @@
   import { editingChapters } from './repairEncounters';
   import RepairTraining from './RepairTraining.svelte';
   import ModeTraining from './ModeTraining.svelte';
+  import ProblemHelp from './ProblemHelp.svelte';
   import { drawTrainingYard } from './trainingYard';
   import { moveCursor, type Cursor } from './vim/wordMotion';
 
@@ -21,6 +22,8 @@
   let firstStrike = $state(false);
   // null means unanswered; 0 is the participant's explicit "don't know".
   let prediction = $state<number | null>(null);
+  let helpOpen = $state(false);
+  let viewedHelp = $state<'힌트' | '정답'>();
   let startedAt = 0;
   onMount(() => { startedAt = performance.now(); });
 
@@ -43,6 +46,13 @@
   let askingPrediction = $derived(playtest && encounterIndex === 1 && prediction === null);
   let next = $derived(phase === 'aim' && !askingPrediction ? encounter.steps.at(completed) : undefined);
 
+  let remainingKeys = $derived.by(() => {
+    const keys: string[] = encounter.steps.slice(completed).map(step => step.key);
+    if (encounterIndex === 0 && completed === 0) keys.splice(1, 0, '↓');
+    if (waitingForDodge) keys.unshift('↓');
+    return keys;
+  });
+
   $effect(() => {
     if (chapter === 'motions' && canvas) drawTrainingYard(canvas, encounterIndex, completed, phase, progress, sweep);
   });
@@ -51,7 +61,7 @@
   // where it happened, so the player can still see the pending Vim motion.
   $effect(() => {
     const state = sweep;
-    if (state === 'idle') return;
+    if (state === 'idle' || helpOpen) return;
     const delay = { warning: 2000, dodged: 550, hit: 650 }[state];
     const timer = window.setTimeout(() => {
       if (state === 'warning') {
@@ -125,7 +135,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (helpOpen || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     const arrow = arrowSymbols.get(event.key);
     if (next && arrow) {
       event.preventDefault();
@@ -200,6 +210,12 @@
           제1장 완료 · 마지막 갑옷이 열렸다!
         {/if}
       </p>
+      {#if next}
+        <ProblemHelp bind:open={helpOpen}
+          hint={waitingForDodge ? '검 끝의 위치를 기억하고 ↓로 몸을 숙여. 피한 뒤 다음 잠금쇠를 겨눠.' : `금빛 밑줄이 도착할 칸이야. 지금은 ‘${hints[next.key]}’ 위치를 찾아봐.`}
+          answer={remainingKeys} origin="현재 위치에서 누를 순서"
+          onview={(level) => { if (playtest && viewedHelp !== '정답') viewedHelp = level; }} />
+      {/if}
       {#if askingPrediction}
         <button class="unsure" type="button" onclick={() => prediction = 0}>모르겠어요</button>
       {:else}
@@ -229,6 +245,7 @@
       <h2>이번 플레이 기록</h2>
       <p>첫 입력 {firstInput} · 첫 잠금쇠까지 {firstLockSeconds}초 · 첫 결정타 {firstStrike ? '성공' : '미도달'}</p>
       <p>회피 {dodgeInput} · 피격 {missedSweeps}회</p>
+      {#if viewedHelp}<p>요청한 도움 · {viewedHelp}</p>{/if}
       <p>힌트 전 예측 {prediction ? `${prediction}열 (${encounter.lines[0][prediction - 1] === ' ' ? '공백' : encounter.lines[0][prediction - 1]})` : '모르겠어요'}</p>
     </section>
   {/if}

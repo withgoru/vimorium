@@ -1,7 +1,8 @@
 <script lang="ts">
   import AdvanceButton from './AdvanceButton.svelte';
   import { freshSlate, pressKey } from './vim/slate';
-  import { lessons, metGoal } from './modeLessons';
+  import ProblemHelp from './ProblemHelp.svelte';
+  import { lessonHelp, lessons, metGoal } from './modeLessons';
 
   let { onward }: { onward: () => void } = $props();
 
@@ -9,6 +10,7 @@
   let lesson = $derived(lessons[index]);
   let slate = $state(freshSlate());
   let solved = $state(false);
+  let helpOpen = $state(false);
   const practiceKeys = [':', 'i', 'q', 'v', 'w', 'Enter', 'Escape'];
   const label = (key: string) => key === 'Escape' ? 'Esc' : key;
 
@@ -26,7 +28,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (solved || event.defaultPrevented || event.isComposing || event.repeat ||
+    if (helpOpen || solved || event.defaultPrevented || event.isComposing || event.repeat ||
       event.metaKey || event.altKey || event.ctrlKey) return;
     const key = event.key;
     if (event.target instanceof HTMLButtonElement && (key === 'Enter' || key === ' ')) return;
@@ -73,6 +75,8 @@
         <button type="button" onclick={() => openSlate(0)}>다시 수련하기</button>
       {/if}
     {:else}
+      <ProblemHelp bind:open={helpOpen} hint={lessonHelp[lesson.goal].hint}
+        answer={lessonHelp[lesson.goal].answer} origin="석판을 처음 열었을 때부터 누를 순서 · 다시 시작하려면 석판 초기화" />
       <div class="keys" role="group" aria-label={lesson.guide ? '시범 키 순서' : '수련 키'}>
         {#each lesson.guide ?? practiceKeys as key}
           <button type="button" disabled={slate.closed} onclick={(event) => {
