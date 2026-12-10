@@ -15,7 +15,7 @@ for (const encounter of copyEncounters) {
     assert.equal(restored(encounter, state), true);
     const undone = editInscription(state, 'u');
     assert.deepEqual(undone.lines, encounter.start.lines);
-    assert.ok(restored(encounter, editInscription(undone, 'p')));
+    assert.ok(restored(encounter, editInscription(undone, encounter.guide.at(-1))));
   });
 }
 

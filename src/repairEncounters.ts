@@ -30,6 +30,12 @@ export const repairs: Repair[] = [
     hint: '현재 줄 아래에 빈 줄을 열고 sun을 새겨.',
     start: openInscription(['seal']),
     goal: ['seal', 'sun'], guide: ['o', 's', 'u', 'n', 'Escape'] },
+  { prompt: '봉인 위에 달의 표식 moon을 새겨라',
+    hint: '대문자 O(Shift+o)는 현재 줄 위를 열고 입력 자세로 들어가.',
+    start: openInscription(['seal']), goal: ['moon', 'seal'], guide: ['O', ...'moon', 'Escape'] },
+  { prompt: '들여쓰기를 살려 룬 양끝에 괄호를 새겨라',
+    hint: 'I는 첫 글자 앞, A는 줄 끝에서 입력을 시작해. 각 괄호를 새긴 뒤 Esc로 돌아와.',
+    start: openInscription(['  rune'], 5), goal: ['  [rune]'], guide: ['I', '[', 'Escape', 'A', ']', 'Escape'] },
   { prompt: '방금 잘못 벤 불꽃 문양을 되돌려라',
     hint: '이 문양은 한 글자를 잘못 벤 직후야. 마지막 변경을 한 번 되돌려.',
     start: editInscription(openInscription(['ember'], 2), 'x'),
@@ -68,6 +74,10 @@ export const copyEncounters: Repair[] = [
     hint: '복사 연산자를 두 번 누르면 한 줄이 담겨. 방패 줄로 내려가 붙이면 그 아래 새 줄이 생겨.',
     start: openInscription(['SUN', 'SHIELD']),
     goal: ['SUN', 'SHIELD', 'SUN'], guide: ['y', 'y', 'j', 'p'] },
+  { prompt: 'MOON을 복사해 방패 바로 위에 걸어라',
+    hint: '줄을 복사하고 방패로 내려가. 대문자 P(Shift+p)는 현재 줄 위에 붙여.',
+    start: openInscription(['MOON', 'WALL', 'SHIELD']), goal: ['MOON', 'WALL', 'MOON', 'SHIELD'],
+    guide: ['y', 'y', 'j', 'j', 'P'] },
 ];
 
 export const searchEncounters: Repair[] = [
