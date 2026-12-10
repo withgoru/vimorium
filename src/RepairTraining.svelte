@@ -3,6 +3,7 @@
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { editingChapters, restored } from './repairEncounters';
+  import { chapterSlates } from './chapterSlates';
   import ProblemHelp from './ProblemHelp.svelte';
   import { comparePosition } from './vim/register';
   import { combatKey, playMacroStep } from './vim/macro';
@@ -10,10 +11,12 @@
   import type { SweepState } from './wordArmor';
 
   let { chapter, onward }: { chapter: keyof typeof editingChapters; onward?: () => void } = $props();
-  let encounters = $derived(editingChapters[chapter].encounters);
+  let index = $state(0);
+  let slates = $derived(chapterSlates[chapter]);
+  let encounters = $derived([...slates, ...editingChapters[chapter].encounters]);
+  let isSlate = $derived(index < slates.length);
   let sweep = $state<SweepState>('idle');
   let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
-  let index = $state(0);
   let repair = $derived(encounters[index]);
   let buffer = $state(untrack(() => encounters[0].start));
   let solved = $derived(restored(repair, buffer));
@@ -26,7 +29,7 @@
   let solution = $derived.by(() => {
     const keys = [...repair.guide];
     if (repair.sweepAfterDelete) keys.splice(1, 0, '↓');
-    if (repair.start.macro) keys.splice(3, 0, '↓');
+    if (!isSlate && repair.start.macro) keys.splice(3, 0, '↓');
     return keys;
   });
   let playing = $derived(buffer.macro?.phase === 'playing');
@@ -118,7 +121,7 @@
     if (solved || playing || waitingForDodge) return;
     const before = buffer;
     buffer = combatKey(before, key);
-    if (before.macro?.phase === 'recording' && before.macro.keys.length === 0 && key === 'w') sweep = 'warning';
+    if (!isSlate && before.macro?.phase === 'recording' && before.macro.keys.length === 0 && key === 'w') sweep = 'warning';
     if (repair.sweepAfterDelete && !before.pending && buffer.pending === 'd') sweep = 'warning';
     if (solved) sweep = 'idle';
     await tick();
@@ -151,11 +154,13 @@
 
 <svelte:window onkeydown={keydown} />
 
-<section aria-label={editingChapters[chapter].arena}>
-  <header><h2>{repair.prompt}</h2><span>{index + 1} / {encounters.length}</span></header>
-  <div class="yard">
+<section aria-label={isSlate ? '석판 연습' : editingChapters[chapter].arena}>
+  <header><h2>{repair.prompt}</h2><span>{isSlate ? '석판' : '전투'} {isSlate ? index + 1 : index - slates.length + 1} / {isSlate ? slates.length : encounters.length - slates.length}</span></header>
+  <div class="yard" class:practice={isSlate}>
+    {#if !isSlate}
     <canvas bind:this={canvas} width="320" height="144" aria-label={buffer.macro ? "성문 앞에서 두 겹 갑옷의 수문장과 마주 선 검사" : "문양을 두른 목각 인형과 검사"}></canvas>
-    <div class="buffer" role="group" aria-label="갑옷의 Vim 편집창">
+    {/if}
+    <div class="buffer" role="group" aria-label={isSlate ? "수련 석판" : "갑옷의 Vim 편집창"}>
       <div class="viewport" bind:this={viewport}>
         {#each buffer.lines as line, r}
           <div class="line">{#each line as letter, c}<span
@@ -173,7 +178,7 @@
       <div class="modeline"><span>{buffer.mode}{buffer.pending ? ' · ' + buffer.pending + ' …' : ''}</span><span>{buffer.cursor.row},{buffer.cursor.column}</span></div>
       {/if}
     </div>
-    {#if solved}<b class="crit">CRIT!</b>{/if}
+    {#if solved && !isSlate}<b class="crit">CRIT!</b>{/if}
   </div>
   <footer>
     <div class="goal"><span>목표 문양</span><pre>{#each repair.goal.join('\n') as letter}<span class:space={chapter === 3 && letter === ' '}>{letter}</span>{/each}</pre>{#if chapter === 3 && repair.goal.some(line => line.includes(' '))}<small>· 공백</small>{/if}</div>
@@ -191,7 +196,8 @@
       </div>
     {/if}
     <p aria-live="polite">
-      {#if solved}{index === encounters.length - 1 ? `제${chapter}장 완료 · ${editingChapters[chapter].complete}` : '결정타! 문양이 복원됐다.'}
+      {#if solved && isSlate}석판 수련 성공!
+      {:else if solved}{index === encounters.length - 1 ? `제${chapter}장 완료 · ${editingChapters[chapter].complete}` : '결정타! 문양이 복원됐다.'}
       {:else if buffer.message}{buffer.message}
       {:else if buffer.mode === 'SEARCH'}찾을 글자를 입력하고 Enter로 검 끝을 옮겨라.
       {:else if chapter === 5 && repair.guide[guideStep] === 'n'}n으로 다음 줄의 같은 저주를 찾아라.
@@ -201,6 +207,7 @@
       {:else if playing}기록한 키가 둘째 갑옷에서 차례로 실행된다.
       {:else if buffer.macro?.phase === 'choose-record'}a를 눌러 기록할 슬롯을 열어라.
       {:else if buffer.macro?.phase === 'choose-play'}a를 눌러 이 위치에서 연속기를 재생해라.
+      {:else if isSlate && buffer.macro?.phase === 'recording'}재생할 동작을 입력하고 일반 자세에서 q로 기록을 마쳐라.
       {:else if buffer.macro?.phase === 'recording'}약점 x를 베고 다음 줄 첫 칸에 선 뒤 q로 기록을 마쳐라.
       {:else if buffer.macro && opened === repair.goal.length}둘째 갑옷의 변경을 u로 되돌리고 기록한 연속기로 마무리해라.
       {:else if buffer.macro?.keys.length && guideStep >= 0}@a로 기록한 연속기를 펼쳐라.
@@ -214,7 +221,7 @@
     </p>
     {#if solved}
       {#if index < encounters.length - 1}
-        <AdvanceButton label="다음 문양" onclick={() => open(index + 1)} />
+        <AdvanceButton label={isSlate ? (index + 1 === slates.length ? '전투 시작' : '다음 석판') : '다음 문양'} onclick={() => open(index + 1)} />
       {:else}
         {#if onward}<AdvanceButton label={`제${chapter + 1}장 시작`} onclick={onward} />{/if}
         <AdvanceButton label={`제${chapter}장 다시 수련하기`} onclick={() => open(0)} shortcut={!onward} />
@@ -222,7 +229,7 @@
     {:else}
       {#if !playing}
         <ProblemHelp bind:open={helpOpen} hint={waitingForDodge ? '↓로 몸을 숙이면 문양과 입력 도중의 명령이 그대로 남아. 회피 뒤 이어서 입력해.' : repair.hint}
-          answer={solution} origin="문양을 처음 열었을 때부터 누를 순서 · 다시 시작하려면 문양 초기화" />
+          answer={solution} origin={isSlate ? '석판 초기 위치에서 누를 순서' : '문양을 처음 열었을 때부터 누를 순서 · 다시 시작하려면 문양 초기화'} />
       {/if}
       {#if hintVisible}
         <div class="keys" role="group" aria-label="추천 키 순서">
@@ -235,7 +242,7 @@
         </div>
       {/if}
       {#if sweep === 'warning'}<button class="dodge" aria-label="아래로 회피" onclick={dodge}>↓ 회피</button>{/if}
-      <button class="reset" onclick={() => open(index)}>문양 초기화</button>
+      <button class="reset" onclick={() => open(index)}>{isSlate ? '석판 초기화' : '문양 초기화'}</button>
     {/if}
   </footer>
 </section>
@@ -250,6 +257,9 @@
   canvas { display: block; width: 100%; image-rendering: pixelated; }
   .buffer { position: absolute; right: 3%; bottom: 44%; width: max-content; min-width: 28%; max-width: 94%;
     border: 2px solid #778976; background: #080c0b; font: clamp(16px, 3vw, 25px)/1.15 'D2Coding', monospace; }
+  .practice { display: grid; place-items: center; min-height: 160px; padding: 24px 12px;
+    background: repeating-linear-gradient(0deg, #455a4d 0 4px, #344a40 4px 7px, #405549 7px 32px); }
+  .practice .buffer { position: static; min-width: min(18ch, 95%); border: 4px solid #8d9a7d; box-shadow: 4px 5px #24332d; }
   .viewport { overflow: auto; max-height: 3.7em; }
   .line { width: max-content; min-height: 1.2em; padding: 0 6px; white-space: pre; }
   .modeline { padding: 2px 6px; background: #36433d; font-size: 12px; }
