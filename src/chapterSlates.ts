@@ -2,12 +2,17 @@ import type { Repair } from './repairEncounters.ts';
 import { openInscription } from './vim/inscription.ts';
 import { emptyMacro } from './vim/macro.ts';
 
+export const openLineDemo: Repair = {
+  prompt: 'orb 위에 달의 표식 moon을 새겨라',
+  hint: 'Shift를 누르고 o를 눌러 대문자 O를 입력해. orb가 아래로 밀리면 빈 줄에 moon을 새기고 Esc로 돌아와.',
+  start: openInscription(['orb']), goal: ['moon', 'orb'], guide: ['O', ...'moon', 'Escape'],
+};
+
 export const chapterSlates: Record<2 | 3 | 4 | 5 | 6, Repair[]> = {
   2: [
-    { prompt: '빛을 위에, 그림자를 아래에 새겨라', hint: 'O로 위에 +를 새겨. Esc로 돌아와 원래 줄로 내려간 뒤 o로 아래에 -를 새겨.',
-      start: openInscription(['orb']), goal: ['+', 'orb', '-'], guide: ['O', '+', 'Escape', 'j', 'o', '-', 'Escape'] },
     { prompt: '검날 가운데에 룬을 끼우고 끝을 닫아라', hint: '커서 앞에 i로 <를 끼워. Esc를 누르고 A로 줄 끝에 >를 새겨.',
       start: openInscription(['aB'], 2), goal: ['a<B>'], guide: ['i', '<', 'Escape', 'A', '>', 'Escape'] },
+    openLineDemo,
   ],
   3: [
     { prompt: '단어 한가운데에서 녹만 걷어내라', hint: 'd 뒤에 iw를 이어서 커서가 들어 있는 단어 전체를 골라.',

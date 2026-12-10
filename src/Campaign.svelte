@@ -12,8 +12,8 @@
   import { onMount, untrack, type Snippet } from 'svelte';
   import type { Chapter } from './campaignProgress';
 
-  let { start, checkpoint, playtest, map, onclear, oncheckpoint, onnavigate }: {
-    start: Chapter; checkpoint: number; playtest: boolean; map: Snippet;
+  let { start, checkpoint, playtest, openLineTrial, map, onclear, oncheckpoint, onnavigate }: {
+    start: Chapter; checkpoint: number; playtest: boolean; openLineTrial: boolean; map: Snippet;
     onclear: () => void; oncheckpoint: (n: number) => void; onnavigate: (chapter: Chapter) => void;
   } = $props();
   // Capture the bookmark once. Live progress writes must not reposition a running puzzle.
@@ -170,7 +170,7 @@
   {@render map()}
   {#if typeof chapter === 'number'}
     {#key chapter}
-      <RepairTraining {chapter} {onward} startIndex={entry} {onclear} {oncheckpoint} />
+      <RepairTraining {chapter} {openLineTrial} onward={openLineTrial ? undefined : onward} startIndex={entry} {onclear} {oncheckpoint} />
     {/key}
   {:else if chapter === 'modes'}
     <ModeTraining startIndex={Math.max(0, entry - encounters.length)} {onclear}

@@ -3,10 +3,12 @@
   import Campaign from './Campaign.svelte';
   import { chapters, furthest, later, progressKey, readProgress, type Chapter, type Progress } from './campaignProgress';
 
-  const playtest = new URLSearchParams(window.location.search).has('playtest');
+  const trial = new URLSearchParams(window.location.search).get('playtest');
+  const playtest = trial !== null;
+  const openLineTrial = trial === 'open-lines';
   const names = ['조준', '편집', '범위', '복사', '검색', '성문'];
   let progress = $state<Progress>(playtest ? { cleared: 0, checkpoint: 0 } : readProgress());
-  let current = $state<Chapter>(untrack(() => furthest(progress)));
+  let current = $state<Chapter>(untrack(() => openLineTrial ? 2 : furthest(progress)));
   let entry = $state(untrack(() => progress.cleared < current ? progress.checkpoint : 0));
   let visit = $state(0);
 
@@ -30,13 +32,15 @@
 
 <svelte:window onstorage={sync} />
 {#key visit}
-  <Campaign start={current} checkpoint={entry} {playtest} onnavigate={travel}
+  <Campaign start={current} checkpoint={entry} {playtest} {openLineTrial} onnavigate={travel}
     onclear={() => save({ cleared: current, checkpoint: 0 })}
     oncheckpoint={(checkpoint) => {
       if (current === progress.cleared + 1) save({ cleared: progress.cleared, checkpoint });
     }}>
     {#snippet map()}
-      {#if !playtest}
+      {#if openLineTrial}
+        <a class="campaign-link" href={window.location.pathname}>캠페인으로 돌아가기</a>
+      {:else if !playtest}
         <nav aria-label="수련 미니맵">
           <ol>
             {#each chapters as chapter}
@@ -58,6 +62,7 @@
 {/key}
 
 <style>
+  .campaign-link { display: inline-block; color: #ffce80; margin-bottom: 12px; }
   nav { margin: 0 0 14px; }
   ol { display: grid; grid-template-columns: repeat(6, 1fr); list-style: none; gap: 5px; padding: 0; margin: 0; }
   li { position: relative; min-width: 0; }

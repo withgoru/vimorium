@@ -8,6 +8,7 @@ export interface Repair {
   start: Inscription;
   goal: string[];
   guide: string[];
+  openLinePractice?: 'choice' | 'challenge';
   crack?: number;
   delayHint?: boolean;
   sweepAfterDelete?: boolean;
@@ -17,6 +18,14 @@ export interface Repair {
 }
 
 export const repairs: Repair[] = [
+  { prompt: '이번에는 orb 아래에 해의 표식 sun을 새겨라',
+    hint: '소문자 o는 지금 줄 아래를 열고 대문자 O는 위를 열어. 목표에서 sun과 orb의 위치를 비교해.',
+    openLinePractice: 'choice', start: openInscription(['orb']),
+    goal: ['orb', 'sun'], guide: ['o', ...'sun', 'Escape'] },
+  { prompt: '성문 바로 위에 달의 표식 moon을 새겨라',
+    hint: '검 끝은 가운데 gate에 있어. 그 위에 빈 줄을 열려면 대문자 O를 눌러.',
+    openLinePractice: 'challenge', start: { ...openInscription(['sky', 'gate', 'root']), cursor: { row: 2, column: 1 } },
+    goal: ['sky', 'moon', 'gate', 'root'], guide: ['O', ...'moon', 'Escape'] },
   { prompt: '송곳니 갑옷의 균열 x를 베어라',
     hint: '단어 이동으로 두 번째 단어의 첫 글자를 겨눠. 그 자리의 x만 베어.',
     start: openInscription(['iron xfang']),
@@ -29,13 +38,6 @@ export const repairs: Repair[] = [
     hint: 'd를 살리고 커서 뒤에 입력 자세를 열어 e를 덧붙여.',
     start: openInscription(['blad'], 4),
     goal: ['blade'], guide: ['a', 'e', 'Escape'] },
-  { prompt: '봉인 아래에 sun을 한 줄로 새겨라',
-    hint: '현재 줄 아래에 빈 줄을 열고 sun을 새겨.',
-    start: openInscription(['seal']),
-    goal: ['seal', 'sun'], guide: ['o', 's', 'u', 'n', 'Escape'] },
-  { prompt: '봉인 위에 달의 표식 moon을 새겨라',
-    hint: '대문자 O(Shift+o)는 현재 줄 위를 열고 입력 자세로 들어가.',
-    start: openInscription(['seal']), goal: ['moon', 'seal'], guide: ['O', ...'moon', 'Escape'] },
   { prompt: '들여쓰기를 살려 룬 양끝에 괄호를 새겨라',
     hint: 'I는 첫 글자 앞, A는 줄 끝에서 입력을 시작해. 각 괄호를 새긴 뒤 Esc로 돌아와.',
     start: openInscription(['  rune'], 5), goal: ['  [rune]'], guide: ['I', '[', 'Escape', 'A', ']', 'Escape'] },

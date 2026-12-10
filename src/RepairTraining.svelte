@@ -3,19 +3,20 @@
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { editingChapters, restored, techniqueUsed, type Technique } from './repairEncounters';
-  import { chapterSlates } from './chapterSlates';
+  import { chapterSlates, openLineDemo } from './chapterSlates';
   import ProblemHelp from './ProblemHelp.svelte';
   import { comparePosition } from './vim/register';
   import { combatKey, playMacroStep } from './vim/macro';
   import { drawTrainingYard } from './trainingYard';
   import type { SweepState } from './wordArmor';
 
-  let { chapter, onward, startIndex, onclear, oncheckpoint }: {
-    chapter: keyof typeof editingChapters; onward?: () => void; startIndex: number;
+  let { chapter, onward, openLineTrial, startIndex, onclear, oncheckpoint }: {
+    chapter: keyof typeof editingChapters; onward?: () => void; openLineTrial: boolean; startIndex: number;
     onclear: () => void; oncheckpoint: (n: number) => void;
   } = $props();
-  let slates = $derived(chapterSlates[chapter]);
-  let encounters = $derived([...slates, ...editingChapters[chapter].encounters]);
+  let slates = $derived(openLineTrial ? [openLineDemo] : chapterSlates[chapter]);
+  let battles = $derived(openLineTrial ? editingChapters[chapter].encounters.filter(repair => repair.openLinePractice) : editingChapters[chapter].encounters);
+  let encounters = $derived([...slates, ...battles]);
   let index = $state(untrack(() => startIndex < encounters.length ? startIndex : 0));
   let isSlate = $derived(index < slates.length);
   let sweep = $state<SweepState>('idle');
@@ -36,6 +37,10 @@
     if (repair.recordSweep) keys.splice(keys.indexOf('q') + 3, 0, '↓');
     return keys;
   });
+  let keypadOpen = $state(false);
+  let practiceKeys = $derived(buffer.mode === 'INSERT'
+    ? ['m', 'n', 'o', 's', 'u', 'Backspace', 'Escape']
+    : ['o', 'O', ...(buffer.history.length ? ['u'] : [])]);
   let playing = $derived(buffer.macro?.phase === 'playing');
 
   $effect(() => {
@@ -122,6 +127,7 @@
   function open(next: number) {
     if (index !== next) hintVisible = !encounters[next].delayHint;
     sweep = 'idle';
+    keypadOpen = false;
     used = new Set();
     index = next;
     oncheckpoint(next);
@@ -171,7 +177,7 @@
 
 <section aria-label={isSlate ? '석판 연습' : editingChapters[chapter].arena}>
   <header><h2>{repair.prompt}</h2><span>{repair.boss ?? (isSlate ? '석판' : '전투')} {isSlate ? index + 1 : index - slates.length + 1} / {isSlate ? slates.length : encounters.length - slates.length}</span></header>
-  <div class="yard" class:practice={isSlate}>
+  <div class="yard" class:practice={isSlate} class:open-line={!!repair.openLinePractice}>
     {#if !isSlate}
     <canvas bind:this={canvas} width="320" height="144" aria-label={repair.boss === "최종보스" ? "세 봉인을 두른 성문의 군주" : buffer.macro ? "성문 앞에서 두 겹 갑옷의 수문장과 마주 선 검사" : "문양을 두른 목각 인형과 검사"}></canvas>
     {/if}
@@ -219,6 +225,7 @@
     {/if}
     <p aria-live="polite">
       {#if solved && isSlate}석판 수련 성공!
+      {:else if solved && openLineTrial && index === encounters.length - 1}줄 열기 수련 완료!
       {:else if solved}{index === encounters.length - 1 ? `제${chapter}장 완료 · ${editingChapters[chapter].complete}` : '결정타! 문양이 복원됐다.'}
       {:else if buffer.file?.closed}봉인을 일찍 닫았어. 문양 초기화로 다시 도전해.
       {:else if buffer.file && buffer.macro?.replayChangedText && !playing && opened === repair.goal.length}마지막 균열을 베었다! :wq와 Enter로 봉인 기록을 저장하고 닫아라.
@@ -238,6 +245,10 @@
       {:else if buffer.pending === 'y'}y를 한 번 더 누르면 현재 줄이 복사칸에 담긴다.
       {:else if buffer.mode === 'VISUAL'}밑줄을 따라 복사할 글자를 고르고 y로 담아라.
       {:else if buffer.pending}{buffer.pending} 입력됨 · {buffer.pending.endsWith('i') ? '안쪽 대상을 골라라.' : '검이 닿을 범위를 골라라.'}
+      {:else if repair.openLinePractice && buffer.mode === 'INSERT'}새 줄의 위치를 확인해. 잘못 열었다면 Esc를 누른 뒤 u로 되돌릴 수 있어.
+      {:else if repair.openLinePractice && buffer.history.length}목표 문양과 비교해. 마지막 변경은 u로 되돌릴 수 있어.
+      {:else if repair.openLinePractice === 'choice'}줄을 열 방향을 골라.
+      {:else if repair.openLinePractice === 'challenge'}커서가 있는 줄과 목표 문양을 비교해.
       {:else if buffer.mode === 'INSERT'}글자를 새기고 Esc로 검을 들어라.
       {:else if guideStep < 0}목표와 비교해 봐. 잘못 벤 글자는 u로 되돌릴 수 있어.
       {:else if repair.crack}밑줄 친 x 위에 검을 놓고 그 글자만 베어라.
@@ -248,14 +259,28 @@
         <AdvanceButton label={isSlate ? (index + 1 === slates.length ? '전투 시작' : '다음 석판') : repair.boss === '중간보스' ? '최종보스 도전' : repair.boss ? '다음 봉인' : '다음 문양'} onclick={() => open(index + 1)} />
       {:else}
         {#if onward}<AdvanceButton label={`제${chapter + 1}장 시작`} onclick={onward} />{/if}
-        <AdvanceButton label={`제${chapter}장 다시 수련하기`} onclick={() => open(0)} shortcut={!onward} />
+        <AdvanceButton label={openLineTrial ? "줄 열기 다시 수련하기" : `제${chapter}장 다시 수련하기`} onclick={() => open(0)} shortcut={!onward} />
       {/if}
     {:else}
       {#if !playing}
         <ProblemHelp bind:open={helpOpen} hint={waitingForDodge ? '↓로 몸을 숙이면 문양과 입력 도중의 명령이 그대로 남아. 회피 뒤 이어서 입력해.' : repair.hint}
           answer={solution} origin={isSlate ? '석판 초기 위치에서 누를 순서' : '문양을 처음 열었을 때부터 누를 순서 · 다시 시작하려면 문양 초기화'} />
       {/if}
-      {#if hintVisible}
+      {#if repair.openLinePractice}
+        {#if repair.openLinePractice === 'challenge'}
+          <button type="button" aria-expanded={keypadOpen} onclick={() => keypadOpen = !keypadOpen}>입력 키패드</button>
+        {/if}
+        {#if repair.openLinePractice === 'choice' || keypadOpen}
+          <div class="keys" role="group" aria-label="편집 입력 키">
+            {#each practiceKeys as key}
+              <button type="button" onclick={(event) => {
+                input(key);
+                if (event.detail > 0) event.currentTarget.blur();
+              }}>{key === 'Escape' ? 'Esc' : key}</button>
+            {/each}
+          </div>
+        {/if}
+      {:else if hintVisible}
         <div class="keys" role="group" aria-label="추천 키 순서">
           {#each repair.guide as key, i}
             <button disabled={waitingForDodge || playing} class:done={chapter >= 3 && i < guideStep} aria-current={guideStep === i ? 'step' : undefined} onclick={(event) => {
@@ -285,6 +310,7 @@
     background: repeating-linear-gradient(0deg, #455a4d 0 4px, #344a40 4px 7px, #405549 7px 32px); }
   .practice .buffer { position: static; min-width: min(18ch, 95%); border: 4px solid #8d9a7d; box-shadow: 4px 5px #24332d; }
   .viewport { overflow: auto; max-height: 3.7em; }
+  .open-line .viewport { max-height: 5em; }
   .line { width: max-content; min-height: 1.2em; padding: 0 6px; white-space: pre; }
   .modeline { padding: 2px 6px; background: #36433d; font-size: 12px; }
   .search { background: #182524; color: #ffce80; overflow-wrap: anywhere; }
