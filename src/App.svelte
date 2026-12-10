@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import SmithyContract from './SmithyContract.svelte';
   import ChapterReview from './ChapterReview.svelte';
   import Campaign from './Campaign.svelte';
   import { chapters, furthest, later, progressKey, readProgress, type Chapter, type Progress } from './campaignProgress';
@@ -12,6 +13,7 @@
   let current = $state<Chapter>(untrack(() => openLineTrial ? 2 : furthest(progress)));
   let entry = $state(untrack(() => progress.cleared < current ? progress.checkpoint : 0));
   let visit = $state(0);
+  let smithyOpen = $state(false);
   let review = $state<Chapter>();
   let notice = $state('');
 
@@ -37,7 +39,7 @@
 
 <svelte:window onstorage={sync} />
 {#key visit}
-  <Campaign start={current} checkpoint={entry} {playtest} {openLineTrial} paused={review !== undefined} onnavigate={travel}
+  <Campaign start={current} checkpoint={entry} {playtest} {openLineTrial} paused={review !== undefined || smithyOpen} onnavigate={travel}
     onclear={() => save({ cleared: current, checkpoint: 0 })}
     oncheckpoint={(checkpoint) => {
       if (current === progress.cleared + 1) save({ cleared: progress.cleared, checkpoint });
@@ -65,13 +67,18 @@
               </button></li>
             {/each}
           </ol>
+          {#if progress.cleared === chapters.length}
+            <button class="smithy-link" aria-haspopup="dialog" onclick={() => smithyOpen = true}>대장간 의뢰</button>
+          {/if}
         </nav>
         <div class="review-status" role="status">{notice}</div>
       {/if}
     {/snippet}
   </Campaign>
 {/key}
-{#if review !== undefined}
+{#if smithyOpen}
+  <SmithyContract onreturn={() => smithyOpen = false} />
+{:else if review !== undefined}
   <ChapterReview chapter={review} name={names[review - 1]} onreplay={travel} onreturn={(completed) => {
     if (completed) notice = `제${review}장 석판 복습 완료`;
     review = undefined;
@@ -81,6 +88,7 @@
 <style>
   .review-status:not(:empty) { margin-bottom: 12px; color: #c3db99; }
   .campaign-link { display: inline-block; color: #ffce80; margin-bottom: 12px; }
+  .smithy-link { width: auto; margin: 8px 0 0 auto; padding-inline: 12px; border-color: #b39a70; }
   nav { margin: 0 0 14px; }
   ol { display: grid; grid-template-columns: repeat(6, 1fr); list-style: none; gap: 5px; padding: 0; margin: 0; }
   li { position: relative; min-width: 0; }
