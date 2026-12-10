@@ -17,10 +17,11 @@ for (const repair of repairs) {
 }
 
 test('a different motion or editing route can restore the same inscription', () => {
-  assert.ok(restored(repairs[0], play(repairs[0].start, 'lllllx')));
-  assert.ok(restored(repairs[1], play(repairs[1].start, '$bx')));
-  assert.ok(restored(repairs[3], play(repairs[3].start, ['$', 'a', 'Enter', 's', 'u', 'n', 'Escape'])));
-  assert.equal(restored(repairs[0], play(repairs[0].start, 'x')), false);
+  const [sun, , iron, enchanted] = repairs;
+  assert.ok(restored(iron, play(iron.start, 'lllllx')));
+  assert.ok(restored(enchanted, play(enchanted.start, '$bx')));
+  assert.ok(restored(sun, play(sun.start, ['$', 'a', 'Enter', ...'sun', 'Escape'])));
+  assert.equal(restored(iron, play(iron.start, 'x')), false);
 });
 
 test('undo restores each change and cursor, grouping an entire insert session', () => {
@@ -41,3 +42,17 @@ test('removing the last character leaves a valid cursor for the next repair', ()
   assert.deepEqual(empty.cursor, initial.cursor);
   assert.deepEqual(play(empty, ['a', 'x', 'Escape', 'u', 'u']), { ...initial, lastChange: { command: 'a', typed: ['x'] }, register: { kind: 'character', text: 'x' } });
 });
+
+
+for (const repair of repairs.filter(repair => repair.openLinePractice)) {
+  test(`${repair.openLinePractice}: recover from opening the opposite side`, () => {
+    const wrong = repair.guide[0] === 'o' ? 'O' : 'o';
+    const state = play(repair.start, [wrong, ...repair.guide.slice(1)]);
+    assert.notDeepEqual(state.lines, repair.start.lines);
+    assert.equal(restored(repair, state), false);
+    const undone = editInscription(state, 'u');
+    assert.deepEqual(undone.lines, repair.start.lines);
+    assert.deepEqual(undone.cursor, repair.start.cursor);
+    assert.ok(restored(repair, play(undone, repair.guide)));
+  });
+}

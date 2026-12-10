@@ -30,3 +30,7 @@ npm run preview
 3. 배포가 성공하면 실행 결과의 `github-pages` 주소에서 캠페인을 연다. 같은 주소 끝에 `?playtest`를 붙이면 첫 전투 관찰 모드로 시작한다. 기본 프로젝트 주소를 사용할 때 경로는 각각 `/vimorium/`과 `/vimorium/?playtest`다.
 
 워크플로는 테스트와 타입 검사를 거친 뒤 `npm run build -- --base=./`로 상대 경로를 사용하는 정적 파일을 생성한다. [GitHub Pages 워크플로 안내](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
+## 줄 열기 플레이테스트
+
+게임 주소 끝에 `?playtest=open-lines`를 붙이면 2장의 시범 석판, 방향 선택 전투, 세 줄 문양 전투를 바로 시작한다. 캠페인 진도는 별도로 유지된다. 진행자는 방향을 먼저 알려주지 않고 첫 선택, 잘못 열린 줄을 알아챈 시점, 되돌리기와 힌트 사용 여부를 관찰한다.

@@ -17,7 +17,12 @@ export function combatKey(state: Inscription, key: string): Inscription {
   const macro = state.macro;
   if (!macro) return editInscription(state, key);
   if (macro.phase === 'playing') return state;
-  const normal = state.mode === 'NORMAL' && !state.pending;
+  // Ex input after a replay preserves its result while the player saves the seal.
+  if (state.file?.closed || (macro.phase === 'idle' && state.file &&
+      (state.file.command !== null || (key === ':' && state.mode === 'NORMAL' && !state.pending)))) {
+    return editInscription(state, key);
+  }
+  const normal = state.mode === 'NORMAL' && !state.pending && state.file?.command == null;
   if (macro.phase === 'choose-record' || macro.phase === 'choose-play') {
     if (key === 'a' && macro.phase === 'choose-record') {
       return { ...state, message: '', macro: { ...emptyMacro(), phase: 'recording' } };
