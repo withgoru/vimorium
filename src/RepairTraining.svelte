@@ -10,18 +10,21 @@
   import { drawTrainingYard } from './trainingYard';
   import type { SweepState } from './wordArmor';
 
-  let { chapter, onward }: { chapter: keyof typeof editingChapters; onward?: () => void } = $props();
-  let index = $state(0);
+  let { chapter, onward, startIndex, onclear, oncheckpoint }: {
+    chapter: keyof typeof editingChapters; onward?: () => void; startIndex: number;
+    onclear: () => void; oncheckpoint: (n: number) => void;
+  } = $props();
   let slates = $derived(chapterSlates[chapter]);
   let encounters = $derived([...slates, ...editingChapters[chapter].encounters]);
+  let index = $state(untrack(() => startIndex < encounters.length ? startIndex : 0));
   let isSlate = $derived(index < slates.length);
   let sweep = $state<SweepState>('idle');
   let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
   let repair = $derived(encounters[index]);
-  let buffer = $state(untrack(() => encounters[0].start));
+  let buffer = $state(untrack(() => encounters[index].start));
   let used = $state<Set<Technique>>(new Set());
   let solved = $derived(restored(repair, buffer, used));
-  let hintVisible = $state(true);
+  let hintVisible = $state(untrack(() => !encounters[index].delayHint));
   let canvas = $state<HTMLCanvasElement>();
   let viewport = $state<HTMLDivElement>();
   let locks = $derived(encounters.map(encounter => encounter.start.macro ? encounter.goal.length : 1));
@@ -34,6 +37,10 @@
     return keys;
   });
   let playing = $derived(buffer.macro?.phase === 'playing');
+
+  $effect(() => {
+    if (solved && index === encounters.length - 1) untrack(onclear);
+  });
 
   let selection = $derived.by(() => {
     if (!buffer.anchor) return null;
@@ -117,6 +124,7 @@
     sweep = 'idle';
     used = new Set();
     index = next;
+    oncheckpoint(next);
     buffer = encounters[next].start;
   }
 
