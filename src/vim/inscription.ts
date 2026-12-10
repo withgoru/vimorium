@@ -1,6 +1,6 @@
 import { moveCursor, type Cursor, type Motion } from './wordMotion.ts';
 
-import { comparePosition, putAfter, readCharacters, type Register } from './register.ts';
+import { comparePosition, putRegister, readCharacters, type Register } from './register.ts';
 import { findNext } from './search.ts';
 import { cutTarget, type PendingOperator } from './operator.ts';
 
@@ -104,8 +104,8 @@ function applyKey(state: Inscription, key: string): Inscription {
     if (key === '/') return { ...state, mode: 'SEARCH', query: '' };
     if (key === 'n') return search(state, state.lastSearch);
     if (key === 'v') return { ...state, mode: 'VISUAL', anchor: cursor };
-    if (key === 'p' && state.register && (state.register.text || state.register.kind === 'line')) {
-      return { ...state, ...putAfter(lines, cursor, state.register), lastChange: { command: key }, history: [...history, before] };
+    if ((key === 'p' || key === 'P') && state.register && (state.register.text || state.register.kind === 'line')) {
+      return { ...state, ...putRegister(lines, cursor, state.register, key), lastChange: { command: key }, history: [...history, before] };
     }
     if (key === 'd' || key === 'c' || key === 'y') return { ...state, pending: key };
     if (motions.has(key as Motion)) return { ...state, cursor: moveCursor(lines, cursor, key as Motion) };
@@ -114,10 +114,18 @@ function applyKey(state: Inscription, key: string): Inscription {
         cursor: { row, column: Math.max(1, Math.min(column, line.length - 1)) }, history: [...history, before] };
     }
     if (key === 'u' && history.length) return { ...state, ...history[history.length - 1], history: history.slice(0, -1) };
-    if (key === 'o') return { ...state, lines: replace(line, ''), cursor: { row: row + 1, column: 1 },
-      mode: 'INSERT', insertion: { ...before, command: key } };
-    if (key === 'a' || key === 'i') return { ...state, mode: 'INSERT', insertion: { ...before, command: key },
-      cursor: { row, column: key === 'a' && line.length ? column + 1 : column } };
+    if (key === 'o' || key === 'O') {
+      const below = key === 'o';
+      return { ...state, lines: below ? replace(line, '') : replace('', line), cursor: { row: below ? row + 1 : row, column: 1 },
+        mode: 'INSERT', insertion: { ...before, command: key } };
+    }
+    if (key === 'i' || key === 'a' || key === 'I' || key === 'A') {
+      let at = column;
+      if (key === 'a') at = Math.min(column + 1, line.length + 1);
+      if (key === 'A') at = line.length + 1;
+      if (key === 'I') at = line.length - line.trimStart().length + 1;
+      return { ...state, mode: 'INSERT', insertion: { ...before, command: key }, cursor: { row, column: at } };
+    }
     return state;
   }
 
