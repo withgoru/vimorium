@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { editInscription, openInscription } from '../src/vim/inscription.ts';
-import { rangeEncounters, restored } from '../src/repairEncounters.ts';
+import { rangeEncounters, restored, findFangRivet } from '../src/repairEncounters.ts';
 
 const play = (state, keys) => [...keys].reduce(editInscription, state);
 
@@ -48,4 +48,22 @@ test('linewise deletion retains a valid buffer and is reversible at EOF', () => 
   const empty = play(bottom, 'dd');
   assert.deepEqual(empty.lines, ['']);
   assert.deepEqual(play(empty, 'uu').lines, start.lines);
+});
+
+test('the fang rivet follows the buffer through a cut, undo and retry', () => {
+  const [cracked, braced] = rangeEncounters;
+  for (const encounter of [cracked, braced]) {
+    const start = encounter.start;
+    assert.deepEqual(findFangRivet(start.lines), { row: 0, column: 4 });
+    for (const [keys, attached] of [['dw', false], ['de', true]]) {
+      const cut = play(start, keys);
+      assert.equal(!!findFangRivet(cut.lines), attached);
+      assert.equal(restored(encounter, cut), attached === (encounter.rivetArmor === 'braced'));
+      const undone = editInscription(cut, 'u');
+      assert.deepEqual(findFangRivet(undone.lines), findFangRivet(start.lines));
+      assert.ok(restored(encounter, play(undone, encounter.guide)));
+    }
+  }
+  assert.equal(findFangRivet(['fang ', 'iron gate']), undefined);
+  assert.deepEqual(findFangRivet(['', '  fang']), { row: 1, column: 1 });
 });

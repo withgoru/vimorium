@@ -4,6 +4,8 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { editingChapters, restored } from './repairEncounters';
   import ProblemHelp from './ProblemHelp.svelte';
+  import RivetShield from './RivetShield.svelte';
+  import { findFangRivet } from './repairEncounters';
   import { comparePosition } from './vim/register';
   import { combatKey, playMacroStep } from './vim/macro';
   import { drawTrainingYard } from './trainingYard';
@@ -42,6 +44,8 @@
     return selection && comparePosition(selection[0], cell) <= 0 && comparePosition(cell, selection[1]) <= 0;
   }
 
+  let rivet = $derived(repair.rivetArmor ? findFangRivet(buffer.lines) : undefined);
+
   // Match the visible buffer to the demonstration so hints recover after undo.
   let guideStep = $derived.by(() => {
     let example = repair.start;
@@ -63,6 +67,7 @@
   });
 
   $effect(() => {
+    hintVisible = !repair.rivetArmor && !repair.delayHint;
     if (!repair.delayHint) return;
     const timer = window.setTimeout(() => hintVisible = true, 1100);
     return () => clearTimeout(timer);
@@ -108,7 +113,6 @@
   });
 
   function open(next: number) {
-    if (index !== next) hintVisible = !encounters[next].delayHint;
     sweep = 'idle';
     index = next;
     buffer = encounters[next].start;
@@ -161,6 +165,7 @@
           <div class="line">{#each line as letter, c}<span
             class:cursor={r + 1 === buffer.cursor.row && c + 1 === buffer.cursor.column}
             class:insert={buffer.mode === 'INSERT'}
+            class:rivet-cell={r === rivet?.row && c === rivet?.column}
             class:space={chapter === 3 && letter === ' '}
             class:selected={selected(r + 1, c + 1)}
             class:crack={r === 0 && letter === 'x' && c + 1 === repair.crack}
@@ -190,6 +195,10 @@
         {:else}<small>비어 있음</small>{/if}
       </div>
     {/if}
+    {#if repair.rivetArmor}
+      <RivetShield armor={repair.rivetArmor} attached={!!rivet} />
+      <small class="rivet-key">▣ fang 앞 공백 한 칸 = 리벳</small>
+    {/if}
     <p aria-live="polite">
       {#if solved}{index === encounters.length - 1 ? `제${chapter}장 완료 · ${editingChapters[chapter].complete}` : '결정타! 문양이 복원됐다.'}
       {:else if buffer.message}{buffer.message}
@@ -204,6 +213,7 @@
       {:else if buffer.macro?.phase === 'recording'}약점 x를 베고 다음 줄 첫 칸에 선 뒤 q로 기록을 마쳐라.
       {:else if buffer.macro && opened === repair.goal.length}둘째 갑옷의 변경을 u로 되돌리고 기록한 연속기로 마무리해라.
       {:else if buffer.macro?.keys.length && guideStep >= 0}@a로 기록한 연속기를 펼쳐라.
+      {:else if repair.rivetArmor && buffer.mode === 'NORMAL' && !buffer.pending && buffer.history.length}방패와 목표를 비교해. u로 방금 벤 범위를 되돌릴 수 있어.
       {:else if buffer.pending === 'y'}y를 한 번 더 누르면 현재 줄이 복사칸에 담긴다.
       {:else if buffer.mode === 'VISUAL'}밑줄을 따라 복사할 글자를 고르고 y로 담아라.
       {:else if buffer.pending}{buffer.pending} 입력됨 · {buffer.pending.endsWith('i') ? '안쪽 대상을 골라라.' : '검이 닿을 범위를 골라라.'}
@@ -231,6 +241,16 @@
               input(key);
               if (event.detail > 0) event.currentTarget.blur();
             }}>{key === 'Escape' ? 'Esc' : key}</button>
+          {/each}
+        </div>
+      {/if}
+      {#if repair.rivetArmor}
+        <div class="keys" role="group" aria-label="범위 선택 키">
+          {#each ['d', 'e', 'w', ...(buffer.history.length ? ['u'] : [])] as key}
+            <button disabled={waitingForDodge} onclick={(event) => {
+              input(key);
+              if (event.detail > 0) event.currentTarget.blur();
+            }}>{key}</button>
           {/each}
         </div>
       {/if}
@@ -264,6 +284,9 @@
   .dodge { margin-top: 8px; color: #18251d; background: #ffce80; }
   .space { position: relative; }
   .space::after { content: '·' / ''; position: absolute; left: 0; opacity: .65; }
+  .space.rivet-cell::after { content: '▣' / ''; opacity: 1; }
+  section:has(.rivet-key) .crit { left: 51%; }
+  .rivet-key { display: block; margin-top: 4px; }
   .selected { background: #415c4c; text-decoration: underline 2px #ffce80; }
   .selected.cursor { color: #080c0b; background: #ecedda; }
   .register { margin-top: 8px; min-width: 0; }
@@ -272,7 +295,7 @@
   .register pre { max-width: 100%; overflow: auto; }
   .crack { border-bottom: 2px solid #ffce80; }
   .crit { position: absolute; left: 70%; bottom: 21%; color: #ffce80; text-shadow: 2px 2px #262919; }
-  footer { padding: 12px 16px 18px; text-align: center; }
+  footer { position: relative; padding: 12px 16px 18px; text-align: center; }
   .goal, .keys, .register { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
   pre { margin: 0; padding: 4px 8px; color: #c3db99; background: #121d1d; text-align: left; font: 16px 'D2Coding', monospace; }
   button { min-height: 44px; min-width: 44px; padding: 0 10px; border: 2px solid #82937b; border-bottom-width: 5px;
