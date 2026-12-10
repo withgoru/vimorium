@@ -36,7 +36,7 @@ const trainingLocks = encounters.map(encounter => encounter.steps.length);
 
 export function drawTrainingYard(
   canvas: HTMLCanvasElement, encounterIndex: number, openedLocks: number,
-  phase: CombatPhase, progress: number, sweep: SweepState, locks: readonly number[] = trainingLocks, swordRaised = false, boss = false,
+  phase: CombatPhase, progress: number, sweep: SweepState, locks: readonly number[] = trainingLocks, swordRaised = false, boss: boolean | 'sovereign' = false,
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -123,7 +123,7 @@ export function drawTrainingYard(
   ctx.restore();
 
   const foe = boss ? gatekeeper : dummy;
-  const palette = boss ? ['#292c39', '#566479', '#c69767', '#ffc878'] : ['#392f29', '#b78856', '#d4ac79', '#815e44'];
+  const palette = boss === 'sovereign' ? ['#2e2334', '#835873', '#e7bd71', '#ffe8ad'] : boss ? ['#292c39', '#566479', '#c69767', '#ffc878'] : ['#392f29', '#b78856', '#d4ac79', '#815e44'];
   locks.forEach((lockCount, index) => {
     const x = 233 + index * 256 - camera;
     if (x < -28 || x >= canvas.width) return;
@@ -138,6 +138,10 @@ export function drawTrainingYard(
     }
     const attacking = index === encounterIndex && sweep !== 'idle';
     const windup = attacking && sweep === 'warning';
+    if (boss === 'sovereign') {
+      for (const tip of [6, 14, 22]) block(x + tip, 71, 4, 6, '#ffce80');
+      block(x + 6, 77, 20, 3, '#b88656');
+    }
     paintSprite(ctx, foe, palette, x, 114 - foe.length * 2 + (windup ? 2 : 0));
     if (attacking) {
       if (windup) {

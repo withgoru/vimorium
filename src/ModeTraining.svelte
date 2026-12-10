@@ -1,12 +1,15 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import AdvanceButton from './AdvanceButton.svelte';
   import { freshSlate, pressKey } from './vim/slate';
   import ProblemHelp from './ProblemHelp.svelte';
   import { lessonHelp, lessons, metGoal } from './modeLessons';
 
-  let { onward }: { onward: () => void } = $props();
+  let { onward, startIndex, onclear, oncheckpoint }: {
+    onward: () => void; startIndex: number; onclear: () => void; oncheckpoint: (n: number) => void;
+  } = $props();
 
-  let index = $state(0);
+  let index = $state(untrack(() => startIndex < lessons.length ? startIndex : 0));
   let lesson = $derived(lessons[index]);
   let slate = $state(freshSlate());
   let solved = $state(false);
@@ -19,10 +22,12 @@
     const before = slate;
     slate = pressKey(before, key);
     solved = metGoal(lesson.goal, before, slate, key);
+    if (solved && index === lessons.length - 1) onclear();
   }
 
   function openSlate(next: number) {
     index = next;
+    oncheckpoint(next);
     slate = freshSlate();
     solved = false;
   }
