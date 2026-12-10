@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { campaignPause } from './campaignPause';
+  const paused = campaignPause();
   let { hint, answer, origin, open = $bindable(false), onview }: {
     hint: string;
     answer: readonly string[];
@@ -23,7 +25,7 @@
   }
 
   function shortcut(event: KeyboardEvent) {
-    if (event.key !== 'F1' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
+    if (paused() || event.key !== 'F1' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     if (!event.repeat) show();
   }

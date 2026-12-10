@@ -1,16 +1,18 @@
 <script lang="ts">
+  import { campaignPause } from './campaignPause';
   import { untrack } from 'svelte';
   import AdvanceButton from './AdvanceButton.svelte';
   import { freshSlate, pressKey } from './vim/slate';
   import ProblemHelp from './ProblemHelp.svelte';
   import { lessonHelp, lessons, metGoal } from './modeLessons';
 
-  let { onward, startIndex, onclear, oncheckpoint }: {
-    onward: () => void; startIndex: number; onclear: () => void; oncheckpoint: (n: number) => void;
+  const paused = campaignPause();
+  let { onward, startIndex = 0, course = lessons, onclear, oncheckpoint }: {
+    onward: () => void; startIndex?: number; course?: typeof lessons; onclear: () => void; oncheckpoint?: (n: number) => void;
   } = $props();
 
-  let index = $state(untrack(() => startIndex < lessons.length ? startIndex : 0));
-  let lesson = $derived(lessons[index]);
+  let index = $state(untrack(() => startIndex < course.length ? startIndex : 0));
+  let lesson = $derived(course[index]);
   let slate = $state(freshSlate());
   let solved = $state(false);
   let helpOpen = $state(false);
@@ -22,18 +24,18 @@
     const before = slate;
     slate = pressKey(before, key);
     solved = metGoal(lesson.goal, before, slate, key);
-    if (solved && index === lessons.length - 1) onclear();
+    if (solved && index === course.length - 1) onclear();
   }
 
   function openSlate(next: number) {
     index = next;
-    oncheckpoint(next);
+    oncheckpoint?.(next);
     slate = freshSlate();
     solved = false;
   }
 
   function keydown(event: KeyboardEvent) {
-    if (helpOpen || solved || event.defaultPrevented || event.isComposing || event.repeat ||
+    if (paused() || helpOpen || solved || event.defaultPrevented || event.isComposing || event.repeat ||
       event.metaKey || event.altKey || event.ctrlKey) return;
     const key = event.key;
     if (event.target instanceof HTMLButtonElement && (key === 'Enter' || key === ' ')) return;
@@ -49,7 +51,7 @@
 <section class="training" aria-label="네 가지 자세 수련">
   <header>
     <h2>{lesson.prompt}</h2>
-    <span>{index + 1} / {lessons.length}</span>
+    <span>{index + 1} / {course.length}</span>
   </header>
   <div class="yard">
     <div class="slate" role="group" aria-label="수련 석판">
@@ -70,10 +72,10 @@
   <footer>
     <p class="feedback" aria-live="polite">
       {slate.message}
-      {#if solved}{index === lessons.length - 1 ? '네 가지 자세 수련 완료!' : '수련 성공!'}{/if}
+      {#if solved}{index === course.length - 1 ? '네 가지 자세 수련 완료!' : '수련 성공!'}{/if}
     </p>
     {#if solved}
-      {#if index < lessons.length - 1}
+      {#if index < course.length - 1}
         <AdvanceButton label="다음 석판" onclick={() => openSlate(index + 1)} />
       {:else}
         <AdvanceButton label="제2장 시작" onclick={onward} />

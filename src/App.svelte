@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import ChapterReview from './ChapterReview.svelte';
   import Campaign from './Campaign.svelte';
   import { chapters, furthest, later, progressKey, readProgress, type Chapter, type Progress } from './campaignProgress';
 
@@ -11,6 +12,8 @@
   let current = $state<Chapter>(untrack(() => openLineTrial ? 2 : furthest(progress)));
   let entry = $state(untrack(() => progress.cleared < current ? progress.checkpoint : 0));
   let visit = $state(0);
+  let review = $state<Chapter>();
+  let notice = $state('');
 
   function save(value: Progress) {
     if (playtest) return;
@@ -20,6 +23,8 @@
 
   function travel(chapter: Chapter) {
     if (chapter > furthest(progress)) return;
+    review = undefined;
+    notice = '';
     current = chapter;
     entry = chapter > progress.cleared ? progress.checkpoint : 0;
     visit++;
@@ -32,7 +37,7 @@
 
 <svelte:window onstorage={sync} />
 {#key visit}
-  <Campaign start={current} checkpoint={entry} {playtest} {openLineTrial} onnavigate={travel}
+  <Campaign start={current} checkpoint={entry} {playtest} {openLineTrial} paused={review !== undefined} onnavigate={travel}
     onclear={() => save({ cleared: current, checkpoint: 0 })}
     oncheckpoint={(checkpoint) => {
       if (current === progress.cleared + 1) save({ cleared: progress.cleared, checkpoint });
@@ -49,19 +54,32 @@
               <li><button disabled={locked || (chapter === current && !cleared)}
                 class:cleared aria-current={chapter === current ? 'step' : undefined}
                 aria-label={`제${chapter}장 ${names[chapter - 1]} · ${cleared ? '클리어 · 다시 수련' : locked ? '잠김' : '도전 중'}`}
-                onclick={() => travel(chapter)}>
+                aria-haspopup={cleared ? 'dialog' : undefined}
+                onclick={() => {
+                  notice = '';
+                  if (cleared) review = chapter;
+                  else travel(chapter);
+                }}>
                 <span>{chapter} · {names[chapter - 1]}</span>
                 <small>{chapter === current ? '현 위치' : cleared ? '복습' : locked ? '잠김' : '이어하기'}{cleared ? ' ✓' : ''}</small>
               </button></li>
             {/each}
           </ol>
         </nav>
+        <div class="review-status" role="status">{notice}</div>
       {/if}
     {/snippet}
   </Campaign>
 {/key}
+{#if review !== undefined}
+  <ChapterReview chapter={review} name={names[review - 1]} onreplay={travel} onreturn={(completed) => {
+    if (completed) notice = `제${review}장 석판 복습 완료`;
+    review = undefined;
+  }} />
+{/if}
 
 <style>
+  .review-status:not(:empty) { margin-bottom: 12px; color: #c3db99; }
   .campaign-link { display: inline-block; color: #ffce80; margin-bottom: 12px; }
   nav { margin: 0 0 14px; }
   ol { display: grid; grid-template-columns: repeat(6, 1fr); list-style: none; gap: 5px; padding: 0; margin: 0; }

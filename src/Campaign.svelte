@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provideCampaignPause } from './campaignPause';
   import AdvanceButton from './AdvanceButton.svelte';
   import { editingChapters } from './repairEncounters';
   import RepairTraining from './RepairTraining.svelte';
@@ -12,10 +13,11 @@
   import { onMount, untrack, type Snippet } from 'svelte';
   import type { Chapter } from './campaignProgress';
 
-  let { start, checkpoint, playtest, openLineTrial, map, onclear, oncheckpoint, onnavigate }: {
-    start: Chapter; checkpoint: number; playtest: boolean; openLineTrial: boolean; map: Snippet;
+  let { start, checkpoint, playtest, openLineTrial, paused = false, map, onclear, oncheckpoint, onnavigate }: {
+    start: Chapter; checkpoint: number; playtest: boolean; openLineTrial: boolean; paused?: boolean; map: Snippet;
     onclear: () => void; oncheckpoint: (n: number) => void; onnavigate: (chapter: Chapter) => void;
   } = $props();
+  provideCampaignPause(() => paused);
   // Capture the bookmark once. Live progress writes must not reposition a running puzzle.
   const entry = untrack(() => checkpoint);
   const arrowSymbols = new Map([
@@ -68,7 +70,7 @@
   // where it happened, so the player can still see the pending Vim motion.
   $effect(() => {
     const state = sweep;
-    if (state === 'idle' || helpOpen) return;
+    if (paused || state === 'idle' || helpOpen) return;
     const delay = { warning: 2000, dodged: 550, hit: 650 }[state];
     const timer = window.setTimeout(() => {
       if (state === 'warning') {
@@ -89,7 +91,7 @@
 
   $effect(() => {
     const activePhase = phase;
-    if (activePhase !== 'strike' && activePhase !== 'advance') return;
+    if (paused || (activePhase !== 'strike' && activePhase !== 'advance')) return;
     const reduced = prefersReducedMotion.current;
     const duration = activePhase === 'strike' ? 650 : 850;
     const start = performance.now();
@@ -143,7 +145,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (helpOpen || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (paused || helpOpen || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     const arrow = arrowSymbols.get(event.key);
     if (next && arrow) {
       event.preventDefault();
@@ -162,7 +164,7 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<main>
+<main tabindex="-1">
   <header>
     <h1>Vimorium</h1>
     <span>{typeof chapter === 'number' ? `제${chapter}장 · ${editingChapters[chapter].title}` : chapter === 'modes' ? '제1장 · 네 가지 자세 석판' : '제1장 · 검 끝을 놓는 법'}</span>
