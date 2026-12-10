@@ -2,6 +2,16 @@ import { editInscription, openInscription, type Inscription } from './vim/inscri
 
 import { emptyMacro } from './vim/macro.ts';
 
+export type RivetArmor = 'cracked' | 'braced';
+
+// The mount is the space immediately before the fang inscription.
+export function findFangRivet(lines: readonly string[]) {
+  for (const [row, line] of lines.entries()) {
+    const column = line.indexOf(' fang');
+    if (column >= 0) return { row, column };
+  }
+}
+
 export interface Repair {
   prompt: string;
   hint: string;
@@ -11,6 +21,7 @@ export interface Repair {
   openLinePractice?: 'choice' | 'challenge';
   crack?: number;
   delayHint?: boolean;
+  rivetArmor?: RivetArmor;
   sweepAfterDelete?: boolean;
   recordSweep?: boolean;
   boss?: '중간보스' | '최종보스';
@@ -48,11 +59,11 @@ export const repairs: Repair[] = [
 ];
 
 export const rangeEncounters: Repair[] = [
-  { prompt: '녹과 뒤 공백을 함께 베어라',
+  { prompt: '금이 간 방패의 녹과 리벳을 함께 떼어라', rivetArmor: 'cracked',
     hint: '삭제 연산자를 누르고 휘두르기를 아래로 피해. 다음 단어의 시작까지 베면 공백도 사라져.',
     start: openInscription(['rust fang']),
     goal: ['fang'], guide: ['d', 'w'], sweepAfterDelete: true },
-  { prompt: '이번에는 녹만 베고 공백은 남겨라',
+  { prompt: '보강한 방패의 녹만 베고 리벳을 남겨라', rivetArmor: 'braced',
     hint: '현재 단어의 마지막 글자까지 범위를 정하면 다음 공백이 남아.',
     start: openInscription(['rust fang']),
     goal: [' fang'], guide: ['d', 'e'] },
