@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { campaignPause } from './campaignPause';
   import AdvanceButton from './AdvanceButton.svelte';
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { editingChapters, restored, techniqueUsed, type Technique } from './repairEncounters';
+  import { editingChapters, restored, techniqueUsed, type Technique, type Repair } from './repairEncounters';
   import { chapterSlates, openLineDemo } from './chapterSlates';
   import ProblemHelp from './ProblemHelp.svelte';
   import RivetShield from './RivetShield.svelte';
@@ -12,13 +13,14 @@
   import { drawTrainingYard } from './trainingYard';
   import type { SweepState } from './wordArmor';
 
-  let { chapter, onward, openLineTrial, startIndex, onclear, oncheckpoint }: {
-    chapter: keyof typeof editingChapters; onward?: () => void; openLineTrial: boolean; startIndex: number;
-    onclear: () => void; oncheckpoint: (n: number) => void;
+  const paused = campaignPause();
+  let { chapter, onward, openLineTrial = false, reviewSlate, startIndex = 0, onclear, oncheckpoint }: {
+    chapter: keyof typeof editingChapters; onward?: () => void; openLineTrial?: boolean; reviewSlate?: Repair; startIndex?: number;
+    onclear: () => void; oncheckpoint?: (n: number) => void;
   } = $props();
-  let slates = $derived(openLineTrial ? [openLineDemo] : chapterSlates[chapter]);
+  let slates = $derived(reviewSlate ? [reviewSlate] : openLineTrial ? [openLineDemo] : chapterSlates[chapter]);
   let battles = $derived(openLineTrial ? editingChapters[chapter].encounters.filter(repair => repair.openLinePractice) : editingChapters[chapter].encounters);
-  let encounters = $derived([...slates, ...battles]);
+  let encounters = $derived(reviewSlate ? slates : [...slates, ...battles]);
   let index = $state(untrack(() => startIndex < encounters.length ? startIndex : 0));
   let isSlate = $derived(index < slates.length);
   let sweep = $state<SweepState>('idle');
@@ -92,7 +94,7 @@
 
   $effect(() => {
     const phase = sweep;
-    if (phase === 'idle' || helpOpen) return;
+    if (paused() || phase === 'idle' || helpOpen) return;
     const timer = window.setTimeout(() => {
       sweep = phase === 'warning' ? 'hit' : phase === 'hit' ? 'warning' : 'idle';
     }, { warning: 2000, hit: 650, dodged: 550 }[phase]);
@@ -100,7 +102,7 @@
   });
 
   $effect(() => {
-    if (buffer.macro?.phase !== 'playing') return;
+    if (paused() || buffer.macro?.phase !== 'playing') return;
     // Expose the next register key before applying it to the live buffer.
     const timer = window.setTimeout(() => buffer = playMacroStep(buffer), prefersReducedMotion.current ? 0 : 220);
     return () => clearTimeout(timer);
@@ -134,7 +136,7 @@
     keypadOpen = false;
     used = new Set();
     index = next;
-    oncheckpoint(next);
+    oncheckpoint?.(next);
     buffer = encounters[next].start;
   }
 
@@ -162,7 +164,7 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (helpOpen || solved || event.isComposing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (paused() || helpOpen || solved || event.isComposing || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const key = event.key;
     if (chapter >= 3 && key.startsWith('Arrow')) {
       event.preventDefault();

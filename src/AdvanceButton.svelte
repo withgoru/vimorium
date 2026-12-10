@@ -1,12 +1,14 @@
 <script lang="ts">
+  import { campaignPause } from './campaignPause';
+  const paused = campaignPause();
   let { label, onclick, shortcut = true }: { label: string; onclick: () => void; shortcut?: boolean } = $props();
   let button: HTMLButtonElement;
 
   function keydown(event: KeyboardEvent) {
-    if (!shortcut || event.key !== 'Enter' || event.defaultPrevented || event.isComposing ||
+    if (paused() || !shortcut || event.key !== 'Enter' || event.defaultPrevented || event.isComposing ||
         event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
     // Tab or assistive technology can focus a different action, such as replay.
-    if (event.target !== button && event.target !== document.body &&
+    if (event.target !== button && event.target !== button.closest('main') && event.target !== document.body &&
         event.target !== document.documentElement && event.target !== window) return;
     event.preventDefault();
     if (!event.repeat) button.click();
