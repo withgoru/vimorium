@@ -11,10 +11,11 @@
   import { encounters, hints, type CombatPhase, type SweepState } from './wordArmor';
   import { prefersReducedMotion } from 'svelte/motion';
   import { onMount, untrack, type Snippet } from 'svelte';
+  import type { OpenLineTrial } from './openLineTrial';
   import type { Chapter } from './campaignProgress';
 
   let { start, checkpoint, playtest, openLineTrial, paused = false, map, onclear, oncheckpoint, onnavigate }: {
-    start: Chapter; checkpoint: number; playtest: boolean; openLineTrial: boolean; paused?: boolean; map: Snippet;
+    start: Chapter; checkpoint: number; playtest: boolean; openLineTrial?: OpenLineTrial; paused?: boolean; map: Snippet;
     onclear: () => void; oncheckpoint: (n: number) => void; onnavigate: (chapter: Chapter) => void;
   } = $props();
   provideCampaignPause(() => paused);

@@ -5,6 +5,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { editingChapters, restored, techniqueUsed, type Technique, type Repair } from './repairEncounters';
   import { chapterSlates, openLineDemo } from './chapterSlates';
+  import { followupRepairs, type OpenLineTrial } from './openLineTrial';
   import ProblemHelp from './ProblemHelp.svelte';
   import RivetShield from './RivetShield.svelte';
   import { findFangRivet } from './repairEncounters';
@@ -14,18 +15,37 @@
   import type { SweepState } from './wordArmor';
 
   const paused = campaignPause();
-  let { chapter, onward, openLineTrial = false, reviewSlate, startIndex = 0, onclear, oncheckpoint }: {
-    chapter: keyof typeof editingChapters; onward?: () => void; openLineTrial?: boolean; reviewSlate?: Repair; startIndex?: number;
+  let { chapter, onward, openLineTrial, reviewSlate, startIndex = 0, onclear, oncheckpoint }: {
+    chapter: keyof typeof editingChapters; onward?: () => void; openLineTrial?: OpenLineTrial; reviewSlate?: Repair; startIndex?: number;
     onclear: () => void; oncheckpoint?: (n: number) => void;
   } = $props();
-  let slates = $derived(reviewSlate ? [reviewSlate] : openLineTrial ? [openLineDemo] : chapterSlates[chapter]);
-  let battles = $derived(openLineTrial ? editingChapters[chapter].encounters.filter(repair => repair.openLinePractice) : editingChapters[chapter].encounters);
+  let slates = $derived.by(() => {
+    if (reviewSlate) return [reviewSlate];
+    if (openLineTrial) return openLineTrial === 'first-day' ? [openLineDemo] : [];
+    return chapterSlates[chapter];
+  });
+  let battles = $derived.by(() => {
+    if (openLineTrial === 'next-day') return followupRepairs;
+    const chapterBattles = editingChapters[chapter].encounters;
+    return openLineTrial ? chapterBattles.filter(repair => repair.openLinePractice) : chapterBattles;
+  });
   let encounters = $derived(reviewSlate ? slates : [...slates, ...battles]);
   let index = $state(untrack(() => startIndex < encounters.length ? startIndex : 0));
   let isSlate = $derived(index < slates.length);
+  let events = $state<string[]>([]);
+  function observe(action: string) {
+    if (openLineTrial) events.push(`문제 ${index + 1} · ${action}`);
+  }
+
   let sweep = $state<SweepState>('idle');
   let waitingForDodge = $derived(sweep === 'warning' || sweep === 'hit');
   let repair = $derived(encounters[index]);
+  let report = $derived([
+    openLineTrial === 'first-day' ? '첫날' : '다음 날',
+    ...events,
+    `현재 문제 ${index + 1} · ${repair.prompt}`,
+  ].join('\n'));
+
   let buffer = $state(untrack(() => encounters[index].start));
   let used = $state<Set<Technique>>(new Set());
   let solved = $derived(restored(repair, buffer, used));
@@ -144,6 +164,13 @@
     if (solved || playing || waitingForDodge) return;
     const before = buffer;
     buffer = combatKey(before, key);
+    if (openLineTrial && before.mode === 'NORMAL') {
+      if ((key === 'o' || key === 'O') && buffer.mode === 'INSERT' && buffer.lines.length === before.lines.length + 1) {
+        observe(`${key} · ${before.cursor.row}행에서 ${buffer.cursor.row}행 열기`);
+      }
+      if (key === 'u' && buffer.history.length < before.history.length) observe('u · 되돌림');
+    }
+    if (solved) observe('완료');
     if (repair.techniques) {
       const skill = techniqueUsed(before, key, buffer);
       if (skill) used = new Set([...used, skill]);
@@ -171,7 +198,7 @@
       if (!event.repeat && key === 'ArrowDown') dodge();
       return;
     }
-    if (event.target instanceof HTMLButtonElement && (key === 'Enter' || key === ' ')) return;
+    if ((key === 'Enter' || key === ' ') && event.target instanceof HTMLElement && event.target.closest('button, a, summary')) return;
     if (key.length !== 1 && !['Enter', 'Escape', 'Backspace'].includes(key)) return;
     if (event.target instanceof HTMLButtonElement) event.target.blur();
     event.preventDefault();
@@ -257,6 +284,8 @@
       {:else if buffer.pending === 'y'}y를 한 번 더 누르면 현재 줄이 복사칸에 담긴다.
       {:else if buffer.mode === 'VISUAL'}밑줄을 따라 복사할 글자를 고르고 y로 담아라.
       {:else if buffer.pending}{buffer.pending} 입력됨 · {buffer.pending.endsWith('i') ? '안쪽 대상을 골라라.' : '검이 닿을 범위를 골라라.'}
+      {:else if openLineTrial && repair.openLinePractice && buffer.mode === 'INSERT'}새 줄의 위치와 목표 문양을 비교해.
+      {:else if openLineTrial && repair.openLinePractice && buffer.history.length}현재 문양과 목표 문양을 비교해.
       {:else if repair.openLinePractice && buffer.mode === 'INSERT'}새 줄의 위치를 확인해. 잘못 열었다면 Esc를 누른 뒤 u로 되돌릴 수 있어.
       {:else if repair.openLinePractice && buffer.history.length}목표 문양과 비교해. 마지막 변경은 u로 되돌릴 수 있어.
       {:else if repair.openLinePractice === 'choice'}줄을 열 방향을 골라.
@@ -271,11 +300,12 @@
         <AdvanceButton label={isSlate ? (index + 1 === slates.length ? '전투 시작' : '다음 석판') : repair.boss === '중간보스' ? '최종보스 도전' : repair.boss ? '다음 봉인' : '다음 문양'} onclick={() => open(index + 1)} />
       {:else}
         {#if onward}<AdvanceButton label={`제${chapter + 1}장 시작`} onclick={onward} />{/if}
-        <AdvanceButton label={openLineTrial ? "줄 열기 다시 수련하기" : `제${chapter}장 다시 수련하기`} onclick={() => open(0)} shortcut={!onward} />
+        <AdvanceButton label={openLineTrial ? "줄 열기 다시 수련하기" : `제${chapter}장 다시 수련하기`} onclick={() => { observe('전체 수련 다시 시작'); open(0); }} shortcut={!onward} />
       {/if}
     {:else}
       {#if !playing}
         <ProblemHelp bind:open={helpOpen} hint={waitingForDodge ? '↓로 몸을 숙이면 문양과 입력 도중의 명령이 그대로 남아. 회피 뒤 이어서 입력해.' : repair.hint}
+          onview={openLineTrial ? (level) => observe(level + ' 열람') : undefined}
           answer={solution} origin={isSlate ? '석판 초기 위치에서 누를 순서' : '문양을 처음 열었을 때부터 누를 순서 · 다시 시작하려면 문양 초기화'} />
       {/if}
       {#if repair.openLinePractice}
@@ -313,9 +343,16 @@
         </div>
       {/if}
       {#if sweep === 'warning'}<button class="dodge" aria-label="아래로 회피" onclick={dodge}>↓ 회피</button>{/if}
-      <button class="reset" onclick={() => open(index)}>{isSlate ? '석판 초기화' : '문양 초기화'}</button>
+      <button class="reset" onclick={() => { observe('초기화'); open(index); }}>{isSlate ? '석판 초기화' : '문양 초기화'}</button>
     {/if}
   </footer>
+  {#if openLineTrial}
+    <details class="observations">
+      <summary>진행자용 관찰 기록</summary>
+      <pre>{report}</pre>
+      <a href={`data:text/plain;charset=utf-8,${encodeURIComponent(report)}`} download={`vimorium-${openLineTrial}.txt`}>기록 내려받기</a>
+    </details>
+  {/if}
 </section>
 
 <style>
@@ -331,6 +368,10 @@
   .practice { display: grid; place-items: center; min-height: 160px; padding: 24px 12px;
     background: repeating-linear-gradient(0deg, #455a4d 0 4px, #344a40 4px 7px, #405549 7px 32px); }
   .practice .buffer { position: static; min-width: min(18ch, 95%); border: 4px solid #8d9a7d; box-shadow: 4px 5px #24332d; }
+  .observations { padding: 0 16px 14px; }
+  .observations summary { cursor: pointer; }
+  .observations pre { margin: 8px 0; max-height: 12em; overflow: auto; white-space: pre-wrap; }
+  .observations a { color: #ffce80; }
   .viewport { overflow: auto; max-height: 3.7em; }
   .open-line .viewport { max-height: 5em; }
   .line { width: max-content; min-height: 1.2em; padding: 0 6px; white-space: pre; }

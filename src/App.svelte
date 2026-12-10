@@ -7,7 +7,8 @@
 
   const trial = new URLSearchParams(window.location.search).get('playtest');
   const playtest = trial !== null;
-  const openLineTrial = trial === 'open-lines';
+  const openLineTrial = trial === 'open-lines' ? 'first-day' :
+    trial === 'open-lines-followup' ? 'next-day' : undefined;
   const names = ['조준', '편집', '범위', '복사', '검색', '성문'];
   let progress = $state<Progress>(playtest ? { cleared: 0, checkpoint: 0 } : readProgress());
   let current = $state<Chapter>(untrack(() => openLineTrial ? 2 : furthest(progress)));
