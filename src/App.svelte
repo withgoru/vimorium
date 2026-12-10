@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdvanceButton from './AdvanceButton.svelte';
   import { editingChapters } from './repairEncounters';
   import RepairTraining from './RepairTraining.svelte';
   import ModeTraining from './ModeTraining.svelte';
@@ -213,10 +214,10 @@
       </div>
       {/if}
       {#if !playtest && phase === 'complete' && encounterIndex === 1}
-        <button class="continue" type="button" onclick={() => phase = 'advance'}>줄 이동 수련 시작</button>
+        <AdvanceButton label="줄 이동 수련 시작" onclick={() => phase = 'advance'} />
       {/if}
       {#if !playtest && phase === 'complete' && encounterIndex === encounters.length - 1}
-        <button class="continue" type="button" onclick={() => chapter = 'modes'}>네 가지 자세 수련 시작</button>
+        <AdvanceButton label="네 가지 자세 수련 시작" onclick={() => chapter = 'modes'} />
       {/if}
       {#if sweep === 'warning'}
         <button class="dodge" type="button" aria-label="아래로 회피" onclick={() => dodge('회피 버튼')}>↓ 회피</button>
@@ -276,7 +277,7 @@
   .empty { padding: 0 8px; color: #899bb8; }
   .modeline { background: #36433d; padding: 2px 6px; font-size: 12px; }
   footer { padding: 14px 12px 20px; text-align: center; border-top: 2px solid #506458; }
-  .continue { margin: 12px auto 0; padding-inline: 14px; font: inherit; }
+  .keys:has(+ :global([aria-keyshortcuts])) { margin-bottom: 12px; }
   .dodge { margin: 10px auto 0; background: #ffce80; color: #202e2e; }
   p { margin: 0 0 12px; font-size: 15px; }
   .keys { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }

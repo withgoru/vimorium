@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AdvanceButton from './AdvanceButton.svelte';
   import { tick, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { editingChapters, restored } from './repairEncounters';
@@ -205,10 +206,10 @@
     </p>
     {#if solved}
       {#if index < encounters.length - 1}
-        <button onclick={() => open(index + 1)}>다음 문양</button>
+        <AdvanceButton label="다음 문양" onclick={() => open(index + 1)} />
       {:else}
-        {#if onward}<button onclick={onward}>제{chapter + 1}장 시작</button>{/if}
-        <button onclick={() => open(0)}>제{chapter}장 다시 수련하기</button>
+        {#if onward}<AdvanceButton label={`제${chapter + 1}장 시작`} onclick={onward} />{/if}
+        <AdvanceButton label={`제${chapter}장 다시 수련하기`} onclick={() => open(0)} shortcut={!onward} />
       {/if}
     {:else}
       {#if hintVisible}
