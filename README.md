@@ -31,6 +31,8 @@ npm run preview
 
 워크플로는 테스트와 타입 검사를 거친 뒤 `npm run build -- --base=./`로 상대 경로를 사용하는 정적 파일을 생성한다. [GitHub Pages 워크플로 안내](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
+블로그와 게임의 방문을 분리하는 GTM 설정, 학습 이벤트, 검증 절차는 [GA4·GTM 추적 계획](gtm.md)에 정리했다.
+
 ## 줄 열기 플레이테스트
 
 첫날에는 게임 주소 끝에 `?playtest=open-lines`를 붙여 시범·선택·응용 문제를 진행한다. 다음 날에는 `?playtest=open-lines-followup`에서 시범 없이 다른 문양으로 시작한다. 두 회차 모두 캠페인 진도와 별도로 실행된다. 중단하거나 종료할 때 진행자용 기록을 내려받을 수 있다. [관찰 절차와 기록표](playtests/open-line-transfer.md)
